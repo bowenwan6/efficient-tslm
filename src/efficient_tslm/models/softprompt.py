@@ -23,6 +23,8 @@ at the end, as in standard supervised fine-tuning; the training configs use it.
 
 from __future__ import annotations
 
+import contextlib
+import functools
 from typing import Any
 
 import torch
@@ -33,7 +35,10 @@ from opentslm.model.llm.TimeSeriesLLM import TimeSeriesLLM
 from opentslm.model.projector.MLPProjector import MLPProjector
 from opentslm.model_config import ENCODER_OUTPUT_DIM
 from torch.nn.utils.rnn import pad_sequence
+from torch.utils.checkpoint import checkpoint
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from efficient_tslm.models.tiling import tile_mlp
 
 LOSS_MODES = ("full", "answer_only", "fused")
 LAYOUTS = ("released", "packed")
@@ -89,6 +94,7 @@ class EfficientSoftPrompt(OpenTSLMSP):
         self.loss_mode = "full"
         self.layout = "released"
         self.gradient_checkpointing = False
+        self.bf16_compute = False
 
     # ------------------------------------------------------------------ switches
     def set_loss_mode(self, mode: str) -> None:
@@ -111,6 +117,47 @@ class EfficientSoftPrompt(OpenTSLMSP):
             self.llm.gradient_checkpointing_disable()
             self.llm.config.use_cache = True
         self.gradient_checkpointing = enabled
+
+    def set_bf16_compute(self, enabled: bool) -> None:
+        """Mixed precision for the trainable parts: the step runs under bf16 autocast and LoRA
+        layers stop casting their input to the fp32 adapter dtype (that cast stores an fp32 copy
+        of every LoRA input for the backward pass). Adapter weights stay fp32 master weights.
+        The flag is set on the modules, so recomputation under checkpointing sees it too."""
+        self.bf16_compute = enabled
+        for module in self.llm.modules():
+            if hasattr(module, "cast_input_dtype_enabled"):
+                module.cast_input_dtype_enabled = not enabled
+
+    def set_encoder_checkpointing(self, enabled: bool) -> None:
+        """Recompute each of the encoder's transformer layers in the backward pass."""
+        for layer in self.encoder.encoder.layers:
+            if enabled and not hasattr(layer, "_plain_forward"):
+                layer._plain_forward = layer.forward
+                layer.forward = functools.partial(_checkpointed, layer._plain_forward)
+            elif not enabled and hasattr(layer, "_plain_forward"):
+                layer.forward = layer._plain_forward
+                del layer._plain_forward
+
+    def set_tiled_mlp(self, chunk_tokens: int) -> None:
+        """Run every decoder MLP over sequence chunks of ``chunk_tokens`` (see tiling.py)."""
+        backbone, _ = self._backbone_and_head()
+        for layer in backbone.layers:
+            tile_mlp(layer.mlp, chunk_tokens)
+
+    def enable_liger_kernels(self) -> None:
+        """Liger's fused RMSNorm, SwiGLU and RoPE kernels on the loaded Llama (instance patch)."""
+        from liger_kernel.transformers import apply_liger_kernel_to_llama
+
+        model = self.llm.get_base_model() if hasattr(self.llm, "get_base_model") else self.llm
+        apply_liger_kernel_to_llama(
+            rope=True, rms_norm=True, swiglu=True, cross_entropy=False,
+            fused_linear_cross_entropy=False, model=model,
+        )
+
+    def _compute_context(self):
+        if self.bf16_compute and str(self.device).startswith("cuda"):
+            return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
+        return contextlib.nullcontext()
 
     # ------------------------------------------------------------------ training
     def parameter_groups(
@@ -175,6 +222,10 @@ class EfficientSoftPrompt(OpenTSLMSP):
         return model.model, model.lm_head
 
     def compute_loss(self, batch: list[dict]) -> torch.Tensor:
+        with self._compute_context():
+            return self._compute_loss(batch)
+
+    def _compute_loss(self, batch: list[dict]) -> torch.Tensor:
         if self.layout == "released" and self.loss_mode == "full":
             return super().compute_loss(batch)
 
@@ -234,11 +285,18 @@ class EfficientSoftPrompt(OpenTSLMSP):
         return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
 
 
+def _checkpointed(fn, *args, **kwargs):
+    if torch.is_grad_enabled():
+        return checkpoint(fn, *args, use_reentrant=False, **kwargs)
+    return fn(*args, **kwargs)
+
+
 def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     """Build from the ``model:`` section of a config.
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
-    gradient_checkpointing, loss, layout.
+    gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
+    encoder_checkpointing, liger, tiled_mlp_chunk.
     """
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
@@ -258,4 +316,10 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     model.set_loss_mode(cfg.get("loss", "full"))
     model.set_layout(cfg.get("layout", "released"))
     model.set_gradient_checkpointing(bool(cfg.get("gradient_checkpointing", False)))
+    if cfg.get("liger"):
+        model.enable_liger_kernels()  # before tiling, which wraps whatever mlp.forward is
+    if cfg.get("tiled_mlp_chunk"):
+        model.set_tiled_mlp(int(cfg["tiled_mlp_chunk"]))
+    model.set_encoder_checkpointing(bool(cfg.get("encoder_checkpointing", False)))
+    model.set_bf16_compute(bool(cfg.get("bf16_compute", False)))
     return model
