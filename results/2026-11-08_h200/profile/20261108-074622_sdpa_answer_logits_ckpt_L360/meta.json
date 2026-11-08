@@ -1,0 +1,44 @@
+{
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "8edf77b-dirty",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-08T07:46:30+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "length": 360,
+  "model": {
+    "attn": "sdpa",
+    "gradient_checkpointing": true,
+    "llm_id": "unsloth/Llama-3.2-1B (Hugging Face copy of meta-llama/Llama-3.2-1B, snapshot 9535bd9)",
+    "lora": {
+      "alpha": 32,
+      "dropout": 0.0,
+      "enabled": true,
+      "r": 16
+    },
+    "loss": "answer_only",
+    "max_patches": 2048,
+    "patch_size": 4
+  },
+  "peak_allocated_gib": 3.74,
+  "peak_reserved_gib": 4.02,
+  "run": {
+    "attn": "sdpa",
+    "gradient_checkpointing": true,
+    "loss": "answer_only",
+    "name": "sdpa_answer_logits_ckpt"
+  },
+  "steps": 1,
+  "tokens": {
+    "text_tokens": 716,
+    "total_tokens": 3686,
+    "ts_tokens": 2970
+  },
+  "warmup": 1
+}

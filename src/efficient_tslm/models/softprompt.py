@@ -123,10 +123,11 @@ class EfficientSoftPrompt(OpenTSLMSP):
         layers stop casting their input to the fp32 adapter dtype (that cast stores an fp32 copy
         of every LoRA input for the backward pass). Adapter weights stay fp32 master weights.
         The flag is set on the modules, so recomputation under checkpointing sees it too."""
-        self.bf16_compute = enabled
+        # autocast is CUDA-only here; elsewhere the flag is a no-op and PEFT keeps casting
+        self.bf16_compute = enabled and str(self.device).startswith("cuda")
         for module in self.llm.modules():
             if hasattr(module, "cast_input_dtype_enabled"):
-                module.cast_input_dtype_enabled = not enabled
+                module.cast_input_dtype_enabled = not self.bf16_compute
 
     def set_encoder_checkpointing(self, enabled: bool) -> None:
         """Recompute each of the encoder's transformer layers in the backward pass."""

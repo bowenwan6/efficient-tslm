@@ -1,0 +1,40 @@
+{
+  "checkpoint": "runs/20261108-061512_question_only/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "8edf77b-dirty",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-08T06:22:46+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "metrics": {
+    "stage1_understanding": {
+      "bleu4": 0.4538892554211013,
+      "n": 300,
+      "rougeL": 0.6106156583490471
+    },
+    "stage2_perception": {
+      "accuracy": 0.6433333333333333,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.33944944066681293,
+      "n": 300
+    },
+    "stage3_reasoning": {
+      "accuracy": 0.30666666666666664,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.1511098779134295,
+      "n": 300
+    },
+    "stage4_decision": {
+      "bleu4": 0.4202979471112973,
+      "n": 300,
+      "rougeL": 0.5515365557108582
+    }
+  },
+  "per_stage": 300
+}
