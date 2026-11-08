@@ -1,0 +1,3 @@
+# Technique 2, arm A (baseline): plain 60-sample patches, LoRA on all linear layers.
+inherit: base.yaml
+name: sp_lora_p60

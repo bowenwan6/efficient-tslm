@@ -1,0 +1,5 @@
+# Fine-tuning method 2: train the encoder and projector only, LLM frozen.
+inherit: base.yaml
+name: sp_encoder_only_p60
+model:
+  lora: {enabled: false}

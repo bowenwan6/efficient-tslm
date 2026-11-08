@@ -1,0 +1,81 @@
+import pytest
+import torch
+
+from efficient_tslm.data.synthetic import enginemt_like_sample, simulation_sample
+from efficient_tslm.profiling import count_tokens
+
+
+def _batch(eos, n=2, length=40, patch=4):
+    return [simulation_sample(n, length, eos, patch_size=patch, seed=1)]
+
+
+def test_answer_only_loss_equals_released_loss(make_model):
+    model = make_model()
+    batch = _batch(model.get_eos_token())
+    model.set_loss_mode("full")
+    full = model.compute_loss(batch)
+    model.set_loss_mode("answer_only")
+    answer_only = model.compute_loss(batch)
+    torch.testing.assert_close(answer_only, full, rtol=1e-5, atol=1e-6)
+
+
+def test_gradient_checkpointing_keeps_loss_and_gradients(make_model):
+    model = make_model()
+    model.train()
+    batch = _batch(model.get_eos_token())
+    model.set_loss_mode("answer_only")
+    loss = model.compute_loss(batch)
+    loss.backward()
+    grad = model.encoder.patch_embed.weight.grad.clone()
+    model.zero_grad(set_to_none=True)
+    model.set_gradient_checkpointing(True)
+    loss_ckpt = model.compute_loss(batch)
+    loss_ckpt.backward()
+    torch.testing.assert_close(loss_ckpt, loss, rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(model.encoder.patch_embed.weight.grad, grad, rtol=1e-4, atol=1e-6)
+
+
+def test_sdpa_matches_eager(make_model):
+    eager, sdpa = make_model("eager"), make_model("sdpa")
+    sdpa.load_state_dict(eager.state_dict())
+    batch = _batch(eager.get_eos_token())
+    torch.testing.assert_close(sdpa.compute_loss(batch), eager.compute_loss(batch), rtol=1e-4, atol=1e-5)
+
+
+def test_fused_loss_matches_when_liger_is_installed(make_model):
+    pytest.importorskip("liger_kernel")
+    model = make_model()
+    batch = _batch(model.get_eos_token())
+    full = model.compute_loss(batch)
+    model.set_loss_mode("fused")
+    torch.testing.assert_close(model.compute_loss(batch), full, rtol=1e-4, atol=1e-5)
+
+
+def test_patch_60_and_token_count(make_model):
+    model = make_model(patch_size=60)
+    batch = [enginemt_like_sample(120, model.get_eos_token(), patch_size=60)]
+    tokens = count_tokens(model, batch)
+    assert tokens["ts_tokens"] == 33 * 2
+    assert torch.isfinite(model.compute_loss(batch))
+
+
+def test_question_only_sample(make_model):
+    model = make_model()
+    sample = {"pre_prompt": "the engine", "time_series_text": [], "time_series": [],
+              "post_prompt": "what is the trend ? Answer:", "answer": "steady rise" + model.get_eos_token()}
+    model.set_loss_mode("answer_only")
+    assert torch.isfinite(model.compute_loss([sample]))
+
+
+def test_left_padded_generation_returns_one_string_per_sample(make_model):
+    model = make_model()
+    model.eval()
+    batch = [simulation_sample(1, 16, "", seed=0), simulation_sample(3, 40, "", seed=1)]
+    out = model.generate_left_padded(batch, max_new_tokens=3)
+    assert len(out) == 2 and all(isinstance(s, str) for s in out)
+
+
+def test_encoder_only_has_no_lora_group(make_model):
+    model = make_model(lora=False)
+    names = [g["name"] for g in model.parameter_groups()]
+    assert names == ["encoder", "projector"]

@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "efficient-tslm"
+version = "0.1.0"
+description = "Efficient fine-tuning and edge quantization of a time-series language model for industrial sensor data"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+  { name = "Bowen Wang" },
+  { name = "Haoran Yang" },
+  { name = "Yuetong Lin" },
+  { name = "Jiayin Chen" },
+  { name = "Xin (Catherine) Yu" },
+]
+dependencies = [
+  "torch>=2.9",
+  "transformers>=4.57.3,<4.58",
+  "peft>=0.18",
+  "accelerate>=1.0",
+  "numpy>=1.26",
+  "h5py>=3.10",
+  "pywavelets>=1.5",
+  "pyyaml>=6.0",
+  "pandas>=2.0",
+  "tqdm>=4.66",
+  "huggingface_hub>=0.34",
+  "nltk>=3.8",
+  "rouge-score>=0.1.2",
+  "scikit-learn>=1.3",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+kernels = ["liger-kernel>=0.6"]
+track = ["wandb>=0.18"]
+quant = ["llmcompressor>=0.15"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.setuptools]
+package-dir = { "" = "src", "opentslm" = "third_party/opentslm/opentslm" }
+packages = [
+  "efficient_tslm",
+  "efficient_tslm.data",
+  "efficient_tslm.eval",
+  "efficient_tslm.models",
+  "efficient_tslm.profiling",
+  "efficient_tslm.train",
+  "opentslm",
+  "opentslm.model",
+  "opentslm.model.encoder",
+  "opentslm.model.llm",
+  "opentslm.model.projector",
+  "opentslm.prompt",
+  "opentslm.time_series_datasets",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["third_party"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
