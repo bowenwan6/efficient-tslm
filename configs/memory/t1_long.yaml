@@ -1,0 +1,21 @@
+# Technique 1, next steps: memory on long inputs on top of SDPA + answer-only logits + checkpointing.
+# 1,800 points per channel = 14,850 time-series tokens; 6,000 = a 10-cycle history, 49,500 tokens.
+# Each run adds one change; the allocator setting (expandable_segments) is a separate process.
+name: t1_long
+model:
+  llm_id: meta-llama/Llama-3.2-1B
+  patch_size: 4
+  max_patches: 2048
+  lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
+  attn: sdpa
+  loss: answer_only
+  gradient_checkpointing: true
+measure: {warmup: 1, steps: 2, seed: 0}
+inputs: {kind: enginemt_like, channels: 33, lengths: [1800, 6000]}
+stop_after_failure: false
+runs:
+  - {name: fixes_ckpt}
+  - {name: bf16_lora, bf16_compute: true}
+  - {name: bf16_lora_enc_ckpt, bf16_compute: true, encoder_checkpointing: true}
+  - {name: bf16_lora_enc_ckpt_tiled_mlp, bf16_compute: true, encoder_checkpointing: true, tiled_mlp_chunk: 4096}
+  - {name: all_plus_liger, bf16_compute: true, encoder_checkpointing: true, tiled_mlp_chunk: 4096, liger: true}

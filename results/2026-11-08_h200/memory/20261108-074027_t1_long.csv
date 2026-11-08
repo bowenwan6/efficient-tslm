@@ -1,0 +1,3 @@
+config,run,input,attn,gradient_checkpointing,loss_mode,lora,patch_size,bf16_compute,encoder_checkpointing,tiled_mlp_chunk,liger,alloc_conf,ts_tokens,text_tokens,total_tokens,status,peak_allocated_gib,peak_reserved_gib,step_ms,last_loss,error,losses,tokens_per_s,warmup,steps
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L1800,sdpa,True,answer_only,True,4,True,True,4096,False,expandable_segments:True,14850,717,15567,ok,4.697,5.025,652.5,4.801892280578613,,8.270009;6.926968;4.801892,23857.5,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L6000,sdpa,True,answer_only,True,4,True,True,4096,False,expandable_segments:True,49500,717,50217,ok,9.547,10.299,3828.8,0.781116783618927,,2.615014;1.464338;0.781117,13115.6,1,2

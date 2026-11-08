@@ -1,0 +1,2 @@
+run,error
+all_plus_liger,"liger-kernel requires transformers >= 5.0.0, got 4.57.6. Please install an older version of liger-kernel that is compatible with your transformers version."

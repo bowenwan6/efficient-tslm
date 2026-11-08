@@ -1,0 +1,515 @@
+#!/usr/bin/env python
+"""Draw the README figures, each in a light and a dark version.
+
+    python scripts/readme_figures.py --results results/2026-11-08_h200
+
+Writes
+    assets/pipeline_{light,dark}.png                     the project pipeline
+    <results>/figures/memory_10cycle_{light,dark}.png    peak memory on a 10-cycle input, one change at a time
+    <results>/figures/memory_vs_tokens_{light,dark}.png  peak memory against tokens per input
+    <results>/figures/accuracy_effects_{light,dark}.png  paired accuracy differences with 95% intervals
+
+Memory values come from the memory_sweep CSVs in <results>/memory; when a run and an input were
+measured more than once, the latest CSV wins. Accuracy differences are paired over the same test
+questions, with a bootstrap over questions (10,000 resamples, fixed seeds). The colors were
+checked for color-vision deficiencies against GitHub's light and dark page colors.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, PathPatch  # noqa: E402
+from matplotlib.path import Path as MplPath  # noqa: E402
+from matplotlib.transforms import blended_transform_factory  # noqa: E402
+from rouge_score import rouge_scorer  # noqa: E402
+
+from efficient_tslm.eval.metrics import parse_options  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+WIDTH = 8.8  # inches, drawn for about 100 page pixels per inch and saved at twice that
+PX = 0.72  # points per page pixel
+L4_GIB = 24e9 / 2**30  # an L4 has 24 GB
+TEN_CYCLE = 50_217  # tokens in a 10-cycle EngineMT history at 4 samples per token
+
+
+@dataclass(frozen=True)
+class Theme:
+    name: str
+    surface: str
+    ink: str
+    ink2: str
+    grid: str
+    axis: str
+    track: str
+    accent: str
+    neutral: str
+    ramp: tuple[str, ...]  # released code -> all changes, an ordinal ramp of one hue
+    lane: str
+    lane_edge: str
+    box_edge: str
+    tag_fill: str
+    tag_ink: str
+
+
+LIGHT = Theme(
+    name="light", surface="#ffffff", ink="#1f2328", ink2="#59636e", grid="#eaeef2",
+    axis="#d1d9e0", track="#eff2f5", accent="#2a78d6", neutral="#8c959f",
+    ramp=("#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"),
+    lane="#f6f8fa", lane_edge="#d1d9e0", box_edge="#818b98", tag_fill="#eaf2fc", tag_ink="#1c5cab",
+)
+DARK = Theme(
+    name="dark", surface="#0d1117", ink="#f0f6fc", ink2="#9198a1", grid="#1f242c",
+    axis="#3d444d", track="#161b22", accent="#3987e5", neutral="#6e7681",
+    ramp=("#184f95", "#256abf", "#3987e5", "#6da7ec", "#9ec5f4"),
+    lane="#151b23", lane_edge="#3d444d", box_edge="#656c76", tag_fill="#122440", tag_ink="#9ec5f4",
+)
+
+
+# --------------------------------------------------------------------------- drawing helpers
+
+
+def _style() -> None:
+    plt.rcParams.update(
+        {
+            "font.family": ["Helvetica Neue", "Arial", "DejaVu Sans"],  # later ones fill missing glyphs
+            "font.size": 9.5,
+            "axes.unicode_minus": True,
+        }
+    )
+
+
+def _figure(height: float, theme: Theme):
+    fig = plt.figure(figsize=(WIDTH, height), dpi=100)
+    fig.patch.set_facecolor(theme.surface)
+    return fig
+
+
+def _axes(fig, theme: Theme, left: float, bottom: float, width: float, top: float):
+    """Axes placed in inches: left and bottom margins, plot width, top margin."""
+    fw, fh = fig.get_size_inches()
+    ax = fig.add_axes((left / fw, bottom / fh, width / fw, 1 - (bottom + top) / fh))
+    ax.set_facecolor(theme.surface)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(theme.axis)
+        ax.spines[side].set_linewidth(PX)
+    ax.tick_params(colors=theme.ink2, labelsize=8.5, length=0, pad=6)
+    return ax
+
+
+def _title(fig, theme: Theme, title: str, subtitle: str) -> None:
+    fw, fh = fig.get_size_inches()
+    fig.text(0.25 / fw, 1 - 0.2 / fh, title, ha="left", va="top", fontsize=11.5,
+             fontweight="bold", color=theme.ink)
+    fig.text(0.25 / fw, 1 - 0.46 / fh, subtitle, ha="left", va="top", fontsize=9,
+             color=theme.ink2, linespacing=1.4)
+
+
+def _mask(theme: Theme) -> dict:
+    """Text background in the page color, so a reference line never runs through a label."""
+    return dict(boxstyle="square,pad=0.12", facecolor=theme.surface, edgecolor="none")
+
+
+def _signed(value: float) -> str:
+    return f"{value:+.1f}".replace("-", "\u2212")
+
+
+def _save(fig, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    print(f"wrote {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
+
+
+def _bar(ax, y: float, length: float, color: str, thick_px: float = 16, radius_px: float = 4,
+         zorder: float = 3) -> None:
+    """A horizontal bar from x = 0: square at the baseline, rounded at the data end."""
+    box = ax.get_window_extent()
+    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    page = ax.figure.dpi / 100
+    per_x = (x1 - x0) / box.width * page
+    per_y = abs(y1 - y0) / box.height * page
+    half = thick_px / 2 * per_y
+    rx, ry = min(radius_px * per_x, length / 2), radius_px * per_y
+    lo, hi = y - half, y + half
+    verts = [(0, lo), (length - rx, lo), (length, lo), (length, lo + ry), (length, hi - ry),
+             (length, hi), (length - rx, hi), (0, hi), (0, lo)]
+    codes = [MplPath.MOVETO, MplPath.LINETO, MplPath.CURVE3, MplPath.CURVE3, MplPath.LINETO,
+             MplPath.CURVE3, MplPath.CURVE3, MplPath.LINETO, MplPath.CLOSEPOLY]
+    ax.add_patch(PathPatch(MplPath(verts, codes), facecolor=color, edgecolor="none", zorder=zorder))
+
+
+# --------------------------------------------------------------------------- memory
+
+
+def load_memory(results: Path) -> tuple[pd.DataFrame, float]:
+    """All Technique 1 memory measurements, and the usable memory of the GPU they ran on."""
+    frames, gpu_gib = [], None
+    for path in sorted((results / "memory").glob("*_t1_*.csv")):
+        if path.name.endswith(".errors.csv") or "parity" in path.name:
+            continue
+        frame = pd.read_csv(path)
+        frame["source"] = path.name
+        frames.append(frame)
+        env = path.with_name(path.name.replace(".csv", ".env.json"))
+        if gpu_gib is None and env.exists():
+            gpu_gib = float(json.loads(env.read_text())["env"]["gpu_memory_gib"])
+    mem = pd.concat(frames, ignore_index=True)
+    mem["expandable"] = mem["alloc_conf"].fillna("").astype(str).str.contains("expandable_segments:True")
+    return mem, gpu_gib
+
+
+def measured(mem: pd.DataFrame, run: str, tokens: int, expandable: bool = False):
+    """(status, row) of the latest measurement. A run that already ran out of memory on a
+    shorter input counts as out of memory."""
+    rows = mem[(mem["run"] == run) & (mem["total_tokens"] == tokens) & (mem["expandable"] == expandable)]
+    if len(rows):
+        row = rows.sort_values("source").iloc[-1]
+        return str(row["status"]), row
+    shorter = mem[(mem["run"] == run) & (mem["status"] == "oom") & (mem["total_tokens"] < tokens)]
+    if len(shorter):
+        return "oom", None
+    raise KeyError(f"{run} was not measured at {tokens} tokens")
+
+
+def series(mem: pd.DataFrame, run: str) -> pd.DataFrame:
+    rows = mem[(mem["run"] == run) & ~mem["expandable"]].sort_values("source")
+    return rows.groupby("total_tokens").tail(1).sort_values("total_tokens")
+
+
+LADDER = (
+    ("Released OpenTSLM code", "released", False),
+    ("+ SDPA attention", "sdpa", False),
+    ("+ loss on answer tokens only", "sdpa_answer_logits", False),
+    ("+ gradient checkpointing", "sdpa_answer_logits_ckpt", False),
+    ("+ bf16 LoRA compute", "bf16_lora", False),
+    ("+ encoder checkpointing", "bf16_lora_enc_ckpt", False),
+    ("+ tiled MLP, 4,096-token chunks", "bf16_lora_enc_ckpt_tiled_mlp", False),
+    ("+ expandable_segments allocator", "bf16_lora_enc_ckpt_tiled_mlp", True),
+)
+
+
+def fig_memory_10cycle(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Path) -> None:
+    rows = [(label, *measured(mem, run, TEN_CYCLE, exp)) for label, run, exp in LADDER]
+    n, row_h, top, bottom = len(rows), 0.36, 1.2, 0.55
+    fig = _figure(top + bottom + row_h * n, theme)
+    ax = _axes(fig, theme, left=2.45, bottom=bottom, width=5.45, top=top)
+    xmax = 20 * np.ceil(gpu_gib / 20)
+    ax.set_xlim(0, xmax)
+    ax.set_ylim(n - 0.5, -0.5)
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xticks(np.arange(0, xmax + 1, 20))
+    ax.grid(axis="x", color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.set_yticks(range(n), [r[0] for r in rows])
+    ax.tick_params(axis="y", labelsize=9.5, labelcolor=theme.ink, pad=10)
+    ax.set_xlabel("peak reserved GPU memory (GiB)", color=theme.ink2, fontsize=8.5, labelpad=7)
+
+    over = blended_transform_factory(ax.transData, ax.transAxes)
+    for x, name, ha in ((L4_GIB, "L4, 24 GB", "center"), (gpu_gib, "H200, 141 GB", "right")):
+        ax.axvline(x, color=theme.ink2, lw=PX, zorder=2.5)
+        ax.text(x, 1.02, name, transform=over, ha=ha, va="bottom", fontsize=8.5, color=theme.ink2)
+    side = blended_transform_factory(ax.transAxes, ax.transData)
+    ax.text(1.035, 1.02, "s / step", transform=ax.transAxes, ha="left", va="bottom", fontsize=8.5,
+            color=theme.ink2)
+
+    for i, (_, status, row) in enumerate(rows):
+        if status != "ok":
+            _bar(ax, i, gpu_gib, theme.track, zorder=2)
+            ax.text((L4_GIB + gpu_gib) / 2, i, "out of memory", ha="center", va="center", fontsize=8.5,
+                    color=theme.ink2, zorder=4)
+            ax.text(1.035, i, "–", transform=side, ha="left", va="center", fontsize=9, color=theme.ink2)
+            continue
+        gib, last = float(row["peak_reserved_gib"]), i == n - 1
+        _bar(ax, i, gib, theme.accent)
+        label = f"{gib:.1f} GiB" if last else f"{gib:.1f}"
+        weight = "bold" if last else "normal"
+        if gib > 0.3 * xmax:  # long bar: the value fits inside
+            ax.text(gib - 2.5, i, label, ha="right", va="center", fontsize=9, color="#ffffff",
+                    fontweight=weight, zorder=4)
+        else:
+            ax.text(gib + 1.8, i, label, ha="left", va="center", fontsize=9, color=theme.ink,
+                    fontweight=weight, zorder=4, bbox=_mask(theme))
+        ax.text(1.035, i, f"{row['step_ms'] / 1000:.1f}", transform=side, ha="left", va="center",
+                fontsize=9, color=theme.ink2)
+
+    final = float(rows[-1][2]["peak_reserved_gib"])
+    _title(fig, theme, f"10-cycle engine history (50,217 tokens): from out of memory to {final:.1f} GiB",
+           "Peak GPU memory of one training step, OpenTSLM-SoftPrompt with Llama-3.2-1B and LoRA, batch 1, "
+           "one H200.\nEach row adds one change to the row above.")
+    _save(fig, out)
+
+
+SERIES = (
+    ("Released code", "released"),
+    ("+ SDPA attention", "sdpa"),
+    ("+ loss on answer tokens only", "sdpa_answer_logits"),
+    ("+ gradient checkpointing", "sdpa_answer_logits_ckpt"),
+    ("+ bf16 LoRA, encoder checkpointing, tiled MLP", "bf16_lora_enc_ckpt_tiled_mlp"),
+)
+
+
+def fig_memory_vs_tokens(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Path) -> None:
+    fig = _figure(5.0, theme)
+    ax = _axes(fig, theme, left=0.75, bottom=0.62, width=7.35, top=1.5)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(1_400, 66_000)
+    ax.set_ylim(2, 200)
+    xt, yt = [2_000, 5_000, 10_000, 20_000, 50_000], [2, 5, 10, 20, 50, 100]
+    ax.set_xticks(xt, [f"{x // 1000}K" for x in xt])
+    ax.set_yticks(yt, [str(y) for y in yt])
+    ax.minorticks_off()
+    ax.grid(color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.set_xlabel("tokens per input (time series + text)", color=theme.ink2, fontsize=8.5, labelpad=7)
+    ax.set_ylabel("peak reserved GPU memory (GiB)", color=theme.ink2, fontsize=8.5, labelpad=7)
+
+    for y, name in ((L4_GIB, "L4, 24 GB"), (gpu_gib, "H200, 141 GB")):
+        ax.axhline(y, color=theme.ink2, lw=PX, zorder=1.5)
+        ax.text(1_480, y * 1.06, name, ha="left", va="bottom", fontsize=8.5, color=theme.ink2)
+    for x, name in ((5_666, "one window"), (TEN_CYCLE, "10-cycle history")):
+        ax.axvline(x, color=theme.axis, lw=PX, zorder=1)
+        ax.text(x / 1.04, 2.12, name, ha="right", va="bottom", fontsize=8.5, color=theme.ink2)
+
+    handles = []
+    for i, (label, run) in enumerate(SERIES):
+        color, rows = theme.ramp[i], series(mem, run)
+        ok, oom = rows[rows["status"] == "ok"], rows[rows["status"] == "oom"]
+        marker = dict(marker="o", ms=10 * PX, mfc=color, mec=theme.surface, mew=2 * PX)
+        ax.plot(ok["total_tokens"], ok["peak_reserved_gib"], color=color, lw=2 * PX,
+                solid_capstyle="round", solid_joinstyle="round", zorder=3 + i, **marker)
+        if len(oom):
+            ax.plot([oom["total_tokens"].min()], [gpu_gib * 1.22], ls="none", marker="x", ms=9 * PX,
+                    mew=2 * PX, color=color, zorder=9)
+        end = ok.iloc[-1]
+        ax.annotate(f"{end['peak_reserved_gib']:.1f}", (end["total_tokens"], end["peak_reserved_gib"]),
+                    xytext=(8, 0), textcoords="offset points", ha="left", va="center", fontsize=8.5,
+                    color=theme.ink2, zorder=10, bbox=_mask(theme))
+        handles.append(Line2D([], [], color=color, lw=2 * PX, marker="o", ms=8 * PX, mfc=color, mec=color,
+                              label=label))
+    handles.append(Line2D([], [], ls="none", marker="x", ms=9 * PX, mew=2 * PX, color=theme.ink2,
+                          label="out of memory"))
+    ncol, fw, fh = 3, *fig.get_size_inches()
+    rows_n = -(-len(handles) // ncol)
+    handles = [handles[r * ncol + c] for c in range(ncol) for r in range(rows_n) if r * ncol + c < len(handles)]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.2 / fw, 1 - 0.98 / fh), ncol=ncol,
+               frameon=False, fontsize=8.8, labelcolor=theme.ink, handlelength=1.8,
+               columnspacing=1.8, handletextpad=0.6, borderaxespad=0)
+    _title(fig, theme, "Peak memory against input length",
+           "EngineMT-shaped inputs (33 channels, 4 samples per token), batch 1, one H200. "
+           "Each line adds one change to the line before.")
+    _save(fig, out)
+
+
+# --------------------------------------------------------------------------- accuracy
+
+STAGES = ((1, "Understanding", "ROUGE-L"), (2, "Perception", "accuracy"),
+          (3, "Reasoning", "accuracy"), (4, "Decision", "ROUGE-L"))
+COMPARISONS = (
+    ("Reading the signal", "SoftPrompt minus the question-only model", "sp_lora_p60", "question_only"),
+    ("Wavelet denoising", "wavelet minus plain patches, same steps", "sp_lora_p60_wavelet", "sp_lora_p60"),
+)
+
+
+def paired_effects(train: Path) -> dict[tuple[int, int], tuple[float, float, float]]:
+    """Mean paired difference in points (ROUGE-L x 100 or accuracy in %) and its 95% bootstrap
+    interval, for each comparison and stage."""
+    scorer = rouge_scorer.RougeScorer(["rougeL"], use_stemmer=False)
+    runs = {run for c in COMPARISONS for run in c[2:]}
+    preds = {run: [json.loads(line) for line in (train / run / "predictions.jsonl").read_text().splitlines()]
+             for run in runs}
+
+    def scores(rows: list[dict]) -> np.ndarray:
+        if rows[0]["attribute"] == "close":
+            return np.array([parse_options(r["prediction"]) == parse_options(r["reference"]) for r in rows], float)
+        return np.array([scorer.score(r["reference"], r["prediction"])["rougeL"].fmeasure for r in rows])
+
+    effects = {}
+    for ci, (_, _, a, b) in enumerate(COMPARISONS):
+        for stage, _, _ in STAGES:
+            ra = [p for p in preds[a] if p["stage"] == stage]
+            rb = [p for p in preds[b] if p["stage"] == stage]
+            if [(p["row"], p["reference"]) for p in ra] != [(p["row"], p["reference"]) for p in rb]:
+                raise ValueError(f"{a} and {b} were not evaluated on the same stage-{stage} questions")
+            diff = 100 * (scores(ra) - scores(rb))
+            rng = np.random.default_rng(1000 * ci + stage)
+            boot = diff[rng.integers(0, len(diff), size=(10_000, len(diff)))].mean(axis=1)
+            lo, hi = np.percentile(boot, [2.5, 97.5])
+            effects[ci, stage] = (float(diff.mean()), float(lo), float(hi))
+    return effects
+
+
+def fig_accuracy_effects(effects: dict, theme: Theme, out: Path) -> None:
+    fig = _figure(3.75, theme)
+    fw, fh = fig.get_size_inches()
+    left0, panel, column, gap = 1.95, 2.0, 1.2, 0.3
+    side = None
+    for ci, (title, sub, _, _) in enumerate(COMPARISONS):
+        left = left0 + ci * (panel + column + gap)
+        ax = _axes(fig, theme, left=left, bottom=0.95, width=panel, top=1.32)
+        ax.set_xlim(-10, 10)
+        ax.set_ylim(len(STAGES) - 0.5, -0.6)
+        ax.spines["left"].set_visible(False)
+        ax.set_xticks([-10, -5, 0, 5, 10], ["−10", "−5", "0", "+5", "+10"])
+        ax.grid(axis="x", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.axvline(0, color=theme.ink2, lw=PX, zorder=1.5)
+        ax.set_yticks(range(len(STAGES)))
+        if ci == 0:
+            ax.set_yticklabels([f"{name}, {metric}" for _, name, metric in STAGES])
+            ax.tick_params(axis="y", labelsize=9.5, labelcolor=theme.ink, pad=10)
+        else:
+            ax.set_yticklabels([])
+        ax.set_xlabel("difference (points)", color=theme.ink2, fontsize=8.5, labelpad=6)
+        fig.text(left / fw, 1 - 0.98 / fh, title, ha="left", va="bottom", fontsize=9.5,
+                 fontweight="bold", color=theme.ink)
+        fig.text(left / fw, 1 - 1.0 / fh, sub, ha="left", va="top", fontsize=8.5, color=theme.ink2)
+        side = blended_transform_factory(ax.transAxes, ax.transData)
+        for i, (stage, _, _) in enumerate(STAGES):
+            mean, lo, hi = effects[ci, stage]
+            clear = lo > 0 or hi < 0
+            color = theme.accent if clear else theme.neutral
+            ax.plot([lo, hi], [i, i], color=color, lw=2 * PX, solid_capstyle="round", zorder=3)
+            ax.plot([mean], [i], ls="none", marker="o", ms=10 * PX, mfc=color if clear else theme.surface,
+                    mec=color if clear else theme.neutral, mew=2 * PX, zorder=4)
+            ax.text(1.06, i, f"{_signed(mean)}  [{_signed(lo)}, {_signed(hi)}]", transform=side, ha="left",
+                    va="center", fontsize=8.5, color=theme.ink if clear else theme.ink2)
+    _title(fig, theme, "Accuracy preview on the clean test split (one seed, not final)",
+           "Paired differences over the same 300 test questions per stage, with 95% bootstrap intervals. "
+           "Filled: the interval excludes zero.")
+    fig.text(0.25 / fw, 0.14 / fh,
+             "The question-only model trained for one epoch and the SoftPrompt models for 0.46 epoch, "
+             "so only the right panel compares like with like.", ha="left", va="bottom", fontsize=8.2,
+             color=theme.ink2)
+    _save(fig, out)
+
+
+# --------------------------------------------------------------------------- pipeline
+
+
+def fig_pipeline(icon: np.ndarray, theme: Theme, out: Path) -> None:
+    x_min, x_max, y_min, y_max = -0.1, 17.86, -2.66, 0.09
+    fig = _figure((y_max - y_min) * WIDTH / (x_max - x_min), theme)
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_xlim(x_min, x_max)
+    ax.set_ylim(y_min, y_max)
+    ax.axis("off")
+    renderer = fig.canvas.get_renderer()
+    units_per_px = (x_max - x_min) / ax.get_window_extent().width
+    bw, bh, th = 3.45, 0.76, 0.35
+    cols = (2.45, 6.33, 10.21, 14.09)
+
+    def fit(text, width):
+        """Shrink a label until it fits `width` (data units) with a small margin."""
+        while text.get_window_extent(renderer).width * units_per_px > width - 0.22 and text.get_fontsize() > 7:
+            text.set_fontsize(text.get_fontsize() - 0.2)
+        return text
+
+    def rect(x, y_top, w, h, fill, edge, lw=1.0, dashed=False, radius=0.07, z=2):
+        ax.add_patch(FancyBboxPatch((x, y_top - h), w, h, boxstyle=f"round,pad=0,rounding_size={radius}",
+                                    facecolor=fill, edgecolor=edge, lw=lw * PX, ls=(0, (4, 3)) if dashed else "-",
+                                    zorder=z))
+
+    def node(x, y_top, title, sub, kind="base", logo=None):
+        fill = theme.tag_fill if kind == "change" else theme.surface
+        edge = theme.accent if kind == "change" else theme.box_edge
+        rect(x, y_top, bw, bh, fill, edge, dashed=kind == "estimate")
+        cx = x + bw / 2
+        title_color = theme.tag_ink if kind == "change" else theme.ink
+        t = ax.text(cx, y_top - 0.27, title, ha="center", va="center", fontsize=9.6, fontweight="bold",
+                    color=title_color, zorder=4)
+        fit(ax.text(cx, y_top - 0.555, sub, ha="center", va="center", fontsize=8.6, color=theme.ink2,
+                    zorder=4), bw)
+        size, pad = 0.40, 0.09
+        fit(t, bw - (size + pad if logo is not None else 0))
+        if logo is not None:  # logo before the title, centered as a group
+            text_w = t.get_window_extent(renderer).width * units_per_px
+            start = cx - (size + pad + text_w) / 2
+            t.set_ha("left")
+            t.set_x(start + size + pad)
+            yc = y_top - 0.265
+            ax.imshow(logo, extent=(start, start + size, yc - size / 2, yc + size / 2), aspect="auto",
+                      interpolation="antialiased", zorder=5)
+
+    def tag(x, y_top, text):
+        rect(x, y_top, bw, th, theme.tag_fill, theme.accent, radius=0.06)
+        fit(ax.text(x + bw / 2, y_top - th / 2, text, ha="center", va="center", fontsize=8.6,
+                    color=theme.tag_ink, zorder=4), bw)
+
+    def arrow(a, b):
+        ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=9, lw=PX * 1.2,
+                                     color=theme.ink2, shrinkA=0, shrinkB=0, zorder=3))
+
+    def lane(y_top, y_bottom, name, sub):
+        rect(0, y_top, 17.76, y_top - y_bottom, theme.lane, theme.lane_edge, radius=0.1, z=1)
+        yc = (y_top + y_bottom) / 2
+        ax.text(0.16, yc + 0.13, name, ha="left", va="center", fontsize=10, fontweight="bold", color=theme.ink)
+        ax.text(0.16, yc - 0.17, sub, ha="left", va="center", fontsize=8.6, color=theme.ink2)
+
+    lane(0, -1.33, "Q1. Fine-tune", "on one 24 GB GPU")
+    node(cols[0], -0.09, "Window + question", "600 steps × 33 channels")
+    node(cols[1], -0.09, "Encoder", "4 samples → 1 token")
+    node(cols[2], -0.09, "Llama-3.2-1B + LoRA", "4,950 tokens + question")
+    node(cols[3], -0.09, "Loss", "logits at every position")
+    tag(cols[0], -0.89, "Clean train/test split")
+    tag(cols[1], -0.89, "T2: 60 samples/token, ± wavelet")
+    tag(cols[2], -0.89, "T1: SDPA, checkpointing, tiling")
+    tag(cols[3], -0.89, "T1: loss on answer tokens")
+    for a, b in zip(cols, cols[1:]):
+        arrow((a + bw, -0.47), (b, -0.47))
+
+    handover = cols[0] + bw / 2
+    arrow((handover, -1.33), (handover, -1.72))
+    ax.text(handover + 0.09, -1.5, "fine-tuned weights", ha="left", va="center", fontsize=8.6, color=theme.ink2)
+
+    lane(-1.63, -2.57, "Q2. Quantize", "for the edge")
+    node(cols[0], -1.72, "Fine-tuned model", "16-bit weights")
+    node(cols[1], -1.72, "T3: Quantize", "8-bit or 4-bit", kind="change")
+    node(cols[2], -1.72, "SGLang on the L4", "accuracy, memory, latency", logo=icon)
+    node(cols[3], -1.72, "Jetson Orin estimate", "4-bit model only", kind="estimate")
+    for a, b in zip(cols, cols[1:]):
+        arrow((a + bw, -2.10), (b, -2.10))
+    _save(fig, out)
+
+
+# --------------------------------------------------------------------------- main
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--results", default="results/2026-11-08_h200")
+    ap.add_argument("--assets", default="assets")
+    args = ap.parse_args()
+    results, assets = ROOT / args.results, ROOT / args.assets
+    _style()
+
+    mem, gpu_gib = load_memory(results)
+    effects = paired_effects(results / "train")
+    for ci, (title, _, _, _) in enumerate(COMPARISONS):
+        for stage, name, _ in STAGES:
+            mean, lo, hi = effects[ci, stage]
+            print(f"{title:20s} {name:13s} {mean:+5.1f} [{lo:+5.1f}, {hi:+5.1f}]")
+    icon = plt.imread(assets / "logos" / "sglang.png")
+
+    for theme in (LIGHT, DARK):
+        fig_pipeline(icon, theme, assets / f"pipeline_{theme.name}.png")
+        fig_memory_10cycle(mem, gpu_gib, theme, results / "figures" / f"memory_10cycle_{theme.name}.png")
+        fig_memory_vs_tokens(mem, gpu_gib, theme, results / "figures" / f"memory_vs_tokens_{theme.name}.png")
+        fig_accuracy_effects(effects, theme, results / "figures" / f"accuracy_effects_{theme.name}.png")
+
+
+if __name__ == "__main__":
+    main()

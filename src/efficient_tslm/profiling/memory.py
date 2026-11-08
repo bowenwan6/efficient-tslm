@@ -27,6 +27,7 @@ class StepStats:
     step_ms: float
     last_loss: float
     error: str = ""
+    losses: str = ""  # every step's loss, ';'-separated, warm-up included
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -56,6 +57,7 @@ def run_steps(model, batch, optimizer, warmup: int, steps: int) -> StepStats:
         torch.cuda.reset_peak_memory_stats()
         torch.cuda.synchronize()
     times: list[float] = []
+    losses: list[float] = []
     loss_value, status, error = math.nan, "ok", ""
     try:
         for i in range(warmup + steps):
@@ -69,6 +71,7 @@ def run_steps(model, batch, optimizer, warmup: int, steps: int) -> StepStats:
             if i >= warmup:
                 times.append(time.perf_counter() - t0)
             loss_value = float(loss.detach())
+            losses.append(loss_value)
             del loss
     except torch.OutOfMemoryError as exc:
         status, error = "oom", str(exc).splitlines()[0][:200]
@@ -83,4 +86,5 @@ def run_steps(model, batch, optimizer, warmup: int, steps: int) -> StepStats:
         alloc = reserved = -1.0
     _free_cuda()
     step_ms = statistics.median(times) * 1000 if times else math.nan
-    return StepStats(status, round(alloc, 3), round(reserved, 3), round(step_ms, 1), loss_value, error)
+    return StepStats(status, round(alloc, 3), round(reserved, 3), round(step_ms, 1), loss_value, error,
+                     ";".join(f"{v:.6f}" for v in losses))
