@@ -10,9 +10,15 @@ changes exactly one thing:
   head runs only where a label exists) or ``"fused"`` (Liger fused linear cross-entropy,
   logits are never materialized).
 * ``patch_size`` / ``max_patches`` of the encoder (released: 4 / 1024).
+* ``layout`` of a training batch: ``"released"`` or ``"packed"``.
 
-The input layout (prompt pieces, answer tokens, labels) is the released one in every mode, so
-Technique 1 runs can be checked against the released loss at a fixed seed.
+With ``layout="released"`` the batch is built exactly as the released ``compute_loss`` builds
+it, so Technique 1 runs can be checked against the released loss at a fixed seed. That layout
+right-pads the prompts and then appends the answers (which start with BOS), so for every
+sample but the longest the first answer token is predicted from a padding position. A model
+trained that way does not continue a prompt that ends in "Answer:" at inference.
+``layout="packed"`` puts each answer (no BOS, ending in EOS) right after its own prompt and pads
+at the end, as in standard supervised fine-tuning; the training configs use it.
 """
 
 from __future__ import annotations
@@ -26,9 +32,11 @@ from opentslm.model.llm.OpenTSLMSP import OpenTSLMSP
 from opentslm.model.llm.TimeSeriesLLM import TimeSeriesLLM
 from opentslm.model.projector.MLPProjector import MLPProjector
 from opentslm.model_config import ENCODER_OUTPUT_DIM
+from torch.nn.utils.rnn import pad_sequence
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 LOSS_MODES = ("full", "answer_only", "fused")
+LAYOUTS = ("released", "packed")
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 
 
@@ -75,6 +83,7 @@ class EfficientSoftPrompt(OpenTSLMSP):
             p.requires_grad = False
 
         self.loss_mode = "full"
+        self.layout = "released"
         self.gradient_checkpointing = False
 
     # ------------------------------------------------------------------ switches
@@ -82,6 +91,11 @@ class EfficientSoftPrompt(OpenTSLMSP):
         if mode not in LOSS_MODES:
             raise ValueError(f"loss_mode must be one of {LOSS_MODES}, got {mode!r}")
         self.loss_mode = mode
+
+    def set_layout(self, layout: str) -> None:
+        if layout not in LAYOUTS:
+            raise ValueError(f"layout must be one of {LAYOUTS}, got {layout!r}")
+        self.layout = layout
 
     def set_gradient_checkpointing(self, enabled: bool) -> None:
         if enabled:
@@ -135,15 +149,37 @@ class EfficientSoftPrompt(OpenTSLMSP):
         labels[:, prompt_len:] = ans_ids
         return inputs_embeds, attention_mask, labels
 
+    def _packed_inputs(self, batch: list[dict]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Each answer directly after its own prompt; one padding block at the end of the row."""
+        prompt_embeds, prompt_mask = self.pad_and_apply_batch(batch)
+        answer_ids = self.tokenizer([b["answer"] for b in batch], add_special_tokens=False)["input_ids"]
+        embed = self.llm.get_input_embeddings()
+        rows, labels = [], []
+        for i, (n, ids) in enumerate(zip(prompt_mask.sum(dim=1).tolist(), answer_ids)):
+            ids = torch.tensor(ids, device=self.device, dtype=torch.long)
+            rows.append(torch.cat([prompt_embeds[i, :n], embed(ids)], dim=0))
+            labels.append(torch.cat([torch.full((n,), -100, device=self.device, dtype=torch.long), ids]))
+        mask = [torch.ones(len(lab), device=self.device, dtype=torch.long) for lab in labels]
+        return (
+            pad_sequence(rows, batch_first=True),
+            pad_sequence(mask, batch_first=True),
+            pad_sequence(labels, batch_first=True, padding_value=-100),
+        )
+
     def _backbone_and_head(self):
         model = self.llm.get_base_model() if hasattr(self.llm, "get_base_model") else self.llm
         return model.model, model.lm_head
 
     def compute_loss(self, batch: list[dict]) -> torch.Tensor:
-        if self.loss_mode == "full":
+        if self.layout == "released" and self.loss_mode == "full":
             return super().compute_loss(batch)
 
-        inputs_embeds, attention_mask, labels = self._inputs_with_answers(batch)
+        build = self._inputs_with_answers if self.layout == "released" else self._packed_inputs
+        inputs_embeds, attention_mask, labels = build(batch)
+        if self.loss_mode == "full":
+            return self.llm(
+                inputs_embeds=inputs_embeds, attention_mask=attention_mask, labels=labels, return_dict=True
+            ).loss
         backbone, lm_head = self._backbone_and_head()
         hidden = backbone(
             inputs_embeds=inputs_embeds, attention_mask=attention_mask, use_cache=False
@@ -198,7 +234,7 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     """Build from the ``model:`` section of a config.
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
-    gradient_checkpointing, loss.
+    gradient_checkpointing, loss, layout.
     """
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
@@ -216,5 +252,6 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
             target_modules=list(lora.get("targets", LORA_TARGETS)),
         )
     model.set_loss_mode(cfg.get("loss", "full"))
+    model.set_layout(cfg.get("layout", "released"))
     model.set_gradient_checkpointing(bool(cfg.get("gradient_checkpointing", False)))
     return model

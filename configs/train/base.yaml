@@ -8,6 +8,7 @@ model:
   lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
   gradient_checkpointing: false
   loss: answer_only       # same loss as the released code, without full-vocabulary logits
+  layout: packed          # answer right after its own prompt (see models/softprompt.py)
 data:
   root: data/raw/enginemt
   split: data/splits/clean_v1.json

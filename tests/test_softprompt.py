@@ -80,3 +80,29 @@ def test_encoder_only_has_no_lora_group(make_model):
     model = make_model(lora=False)
     names = [g["name"] for g in model.parameter_groups()]
     assert names == ["encoder", "projector"]
+
+
+def test_packed_layout_puts_each_answer_after_its_prompt(make_model):
+    model = make_model()
+    model.set_layout("packed")
+    eos = model.get_eos_token()
+    batch = [simulation_sample(1, 16, eos, seed=0), simulation_sample(3, 40, eos, seed=1)]
+    batch[0]["answer"] = "steady rise" + eos
+    embeds, mask, labels = model._packed_inputs(batch)
+    _, prompt_mask = model.pad_and_apply_batch(batch)
+    for i, s in enumerate(batch):
+        n = int(prompt_mask[i].sum())
+        ids = model.tokenizer(s["answer"], add_special_tokens=False).input_ids
+        assert labels[i, n : n + len(ids)].tolist() == ids  # no gap, no BOS
+        assert int(mask[i].sum()) == n + len(ids) and mask[i, : n + len(ids)].all()
+        assert (labels[i, :n] == -100).all() and (labels[i, n + len(ids) :] == -100).all()
+
+
+def test_packed_layout_loss_modes_agree(make_model):
+    model = make_model()
+    model.set_layout("packed")
+    eos = model.get_eos_token()
+    batch = [simulation_sample(1, 16, eos, seed=0), simulation_sample(3, 40, eos, seed=1)]
+    full = model.compute_loss(batch)
+    model.set_loss_mode("answer_only")
+    torch.testing.assert_close(model.compute_loss(batch), full, rtol=1e-5, atol=1e-6)
