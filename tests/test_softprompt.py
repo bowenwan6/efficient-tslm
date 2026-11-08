@@ -42,9 +42,10 @@ def test_sdpa_matches_eager(make_model):
     torch.testing.assert_close(sdpa.compute_loss(batch), eager.compute_loss(batch), rtol=1e-4, atol=1e-5)
 
 
-def test_fused_loss_matches_when_liger_is_installed(make_model):
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="Liger kernels are Triton (GPU only)")
+def test_fused_loss_matches_on_gpu(make_model):
     pytest.importorskip("liger_kernel")
-    model = make_model()
+    model = make_model(device="cuda")
     batch = _batch(model.get_eos_token())
     full = model.compute_loss(batch)
     model.set_loss_mode("fused")
