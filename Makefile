@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: setup test lint qa data split memory-paper memory-t1 plot
+.PHONY: setup test lint qa data split memory-paper memory-t1 plot figures
 
 setup:          ## install on a GPU machine and check CUDA + model access
 	bash scripts/setup_env.sh
@@ -28,3 +28,6 @@ memory-t1:      ## Technique 1 sweep, 1k to 50k tokens
 
 plot:
 	$(PY) scripts/plot_memory.py results/memory/*.csv --out results/memory/memory.png
+
+figures:        ## README figures, light and dark, from one results folder
+	$(PY) scripts/readme_figures.py --results results/2026-11-08_h200
