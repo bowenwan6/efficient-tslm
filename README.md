@@ -5,11 +5,11 @@
 **Industrial sensor data · one 24 GB GPU for training · a Jetson-class device for inference**
 
 [![CI](https://github.com/bowenwan6/efficient-tslm/actions/workflows/ci.yml/badge.svg)](https://github.com/bowenwan6/efficient-tslm/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.9-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org)
-[![Transformers](https://img.shields.io/badge/Transformers-4.57-FFD21E?logo=huggingface&logoColor=FFD21E)](https://github.com/huggingface/transformers)
-[![SGLang][sglang-badge]](https://github.com/sgl-project/sglang)
-![Status](https://img.shields.io/badge/status-in%20progress-1B5FAA)
+[![Python 3.10+](assets/badges/python.svg)](pyproject.toml)
+[![PyTorch 2.9](assets/badges/pytorch.svg)](https://pytorch.org)
+[![Transformers 4.57](assets/badges/transformers.svg)](https://github.com/huggingface/transformers)
+[![SGLang for serving](assets/badges/sglang.svg)](https://github.com/sgl-project/sglang)
+![Status: in progress](assets/badges/status.svg)
 
 HPML (COMS E6998-006) · Columbia University · Fall 2026 · Team 11<br>
 Mentored project Dhaval_7 · Dr. Dhaval Patel, IBM Research ([AssetOpsBench](https://github.com/IBM/AssetOpsBench))
@@ -319,7 +319,8 @@ python scripts/profile_step.py --config configs/memory/t1_sweep.yaml --run relea
 ```
 
 **Figures.** `make figures` redraws the README figures, each in a light and a dark version, from
-a results folder (`scripts/readme_figures.py --results results/<date>`).
+a results folder (`scripts/readme_figures.py --results results/<date>`). `make badges` rewrites
+the badges in `assets/badges/` (static SVGs, so the README does not wait on a badge service).
 
 Every run writes its resolved config, software versions, GPU and git commit next to its
 outputs. Each reported number states the GPU, data type, batch size, tokens per step, warm-up
@@ -329,7 +330,7 @@ steps and repeats; the encoder, prefill and decode are timed separately.
 
 ```
 efficient-tslm/
-├── assets/                # pipeline figure (light and dark), SGLang logo
+├── assets/                # badges, pipeline figure (light and dark), SGLang logo
 ├── configs/
 │   ├── memory/            # paper_table11.yaml (OpenTSLM Table 11), t1_sweep.yaml, t1_long.yaml
 │   └── train/             # base.yaml + one file per run (T2 arms, encoder-only, question-only)
@@ -389,5 +390,3 @@ We thank Dr. Dhaval Patel (IBM Research) for mentoring this project. This work b
 11. D. L. Donoho. *De-noising by soft-thresholding.* IEEE Trans. Information Theory 41(3), 1995. [doi:10.1109/18.382009](https://doi.org/10.1109/18.382009)
 12. S. Bekman et al. *Arctic Long Sequence Training: Scalable and Efficient Training for Multi-Million Token Sequences.* [arXiv:2506.13996](https://arxiv.org/abs/2506.13996)
 13. C. Luo et al. *Mini-Sequence Transformer: Optimizing Intermediate Memory for Long Sequences Training.* NeurIPS 2024. [arXiv:2407.15892](https://arxiv.org/abs/2407.15892)
-
-[sglang-badge]: https://img.shields.io/badge/SGLang-serving-D55816?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcBAMAAACAI8KnAAAAMFBMVEUAAAD74dL8AQCqMxCmKgekIwOsIQN5CADmqpTNcFPcXxnZjXD0yba0SSqqVQDDWjurw3nZAAAAEHRSTlMA%2FQHYoWkRAv3%2BH%2F7%2B9QP%2FbHKnqwAAASxJREFUeNpN0LFKw3AQx%2FFvLmmCDmImFUH%2BdHAS6VChBHSpLuIg1EUXg4JTh9ChL%2BATODgKeQAfIAgOHUSdVFAqohCnomCtoJTW%2Bo%2BDSfG2D3fc8TuDtJxkSU4wMz69lta698Om%2FehOeiIpk%2BSO3pbOSHINioyGMQ7PAogCqJfcaU%2BEMd1SQH%2FuItrTENihAEJlHXByi8UQwK%2FgQ7zduFytgQQFB7BvXPeLgHmrIEDuwHX3seuUQwUWCihW%2Fd3mjk6HD62FjSIBQLzZuPQor4QOgOHoUrd6PjhypmIAlK3Etgp5AIR2vzVj1EbjLJoo8hT%2BspmQdHj3B7QBDIDg8womIg0WQOf75bh3G0H6jZ%2Bq2UEPaY58PKSHAN68s9l%2FdE%2Bdpi%2FZZrUcgx1p%2BAWRnVYIAgoxAAAAAABJRU5ErkJggg%3D%3D
