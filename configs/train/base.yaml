@@ -1,0 +1,33 @@
+# Shared training settings. Optimizer values follow OpenTSLM (curriculum_learning.py).
+name: base
+model:
+  llm_id: meta-llama/Llama-3.2-1B
+  attn: sdpa
+  patch_size: 60          # Technique 2: 60 samples per token, 330 time-series tokens per input
+  max_patches: 1024
+  lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
+  gradient_checkpointing: false
+  loss: answer_only       # same loss as the released code, without full-vocabulary logits
+data:
+  root: data/raw/enginemt
+  split: data/splits/clean_v1.json
+  use_signal: true
+  denoise: null
+  stages: null            # e.g. [2, 3] for the multiple-choice stages only
+  max_train_pairs: null
+train:
+  seed: 0
+  batch_size: 8
+  grad_accum: 1
+  epochs: 1
+  max_steps: null
+  max_minutes: 0          # 0 = no time limit
+  lr_encoder: 2.0e-4
+  lr_projector: 1.0e-4
+  lr_lora: 1.0e-4
+  weight_decay: 1.0e-2
+  warmup_frac: 0.03
+  grad_clip: 1.0
+  num_workers: 4
+  log_every: 20
+  save_every: 0

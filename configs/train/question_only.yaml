@@ -1,0 +1,7 @@
+# Baseline with no signal: the same model and prompt, without the time series.
+inherit: base.yaml
+name: question_only
+data:
+  use_signal: false
+train:
+  batch_size: 32

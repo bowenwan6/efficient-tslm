@@ -1,0 +1,5 @@
+# Technique 2, arm B: wavelet soft-threshold denoising per channel, then the same patches.
+inherit: base.yaml
+name: sp_lora_p60_wavelet
+data:
+  denoise: {wavelet: db4, threshold_scale: 1.0}

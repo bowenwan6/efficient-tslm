@@ -1,0 +1,8 @@
+# Released patch size: 4 samples per token, 4,950 time-series tokens per input.
+inherit: base.yaml
+name: sp_lora_p4
+model:
+  patch_size: 4
+  gradient_checkpointing: true
+train:
+  batch_size: 4
