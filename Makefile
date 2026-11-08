@@ -1,6 +1,6 @@
 PY ?= python
 
-.PHONY: setup test lint qa data split memory-paper memory-t1 plot figures
+.PHONY: setup test lint qa data split memory-paper memory-t1 plot figures badges
 
 setup:          ## install on a GPU machine and check CUDA + model access
 	bash scripts/setup_env.sh
@@ -31,3 +31,6 @@ plot:
 
 figures:        ## README figures, light and dark, from one results folder
 	$(PY) scripts/readme_figures.py --results results/2026-11-08_h200
+
+badges:         ## static README badges in assets/badges (needs internet once)
+	$(PY) scripts/make_badges.py
