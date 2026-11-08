@@ -47,7 +47,6 @@ def env_info() -> dict[str, Any]:
 
     info: dict[str, Any] = {
         "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "host": platform.node(),
         "python": platform.python_version(),
         "torch": torch.__version__,
         "transformers": transformers.__version__,
