@@ -1,0 +1,220 @@
+"""OpenTSLM-SoftPrompt with the Technique 1 and Technique 2 switches.
+
+``EfficientSoftPrompt`` subclasses the released ``OpenTSLMSP`` (vendored unchanged under
+``third_party/opentslm``). With default arguments it is the released model; each switch
+changes exactly one thing:
+
+* ``attn_implementation``: ``"eager"`` (released), ``"sdpa"`` or ``"flash_attention_2"``.
+* gradient checkpointing on the LLM (released: off).
+* ``loss_mode``: ``"full"`` (released: logits at every position), ``"answer_only"`` (the LM
+  head runs only where a label exists) or ``"fused"`` (Liger fused linear cross-entropy,
+  logits are never materialized).
+* ``patch_size`` / ``max_patches`` of the encoder (released: 4 / 1024).
+
+The input layout (prompt pieces, answer tokens, labels) is the released one in every mode, so
+Technique 1 runs can be checked against the released loss at a fixed seed.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import torch
+import torch.nn.functional as F
+from opentslm.model.encoder.TransformerCNNEncoder import TransformerCNNEncoder
+from opentslm.model.llm.OpenTSLMSP import OpenTSLMSP
+from opentslm.model.llm.TimeSeriesLLM import TimeSeriesLLM
+from opentslm.model.projector.MLPProjector import MLPProjector
+from opentslm.model_config import ENCODER_OUTPUT_DIM
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+LOSS_MODES = ("full", "answer_only", "fused")
+LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+
+
+class EfficientSoftPrompt(OpenTSLMSP):
+    def __init__(
+        self,
+        llm_id: str | None = "meta-llama/Llama-3.2-1B",
+        device: str = "cuda",
+        *,
+        attn_implementation: str = "eager",
+        patch_size: int = 4,
+        max_patches: int = 1024,
+        torch_dtype: torch.dtype = torch.bfloat16,
+        llm: torch.nn.Module | None = None,
+        tokenizer: Any = None,
+    ):
+        # Same steps as OpenTSLMSP.__init__, with the hard-coded choices made arguments.
+        TimeSeriesLLM.__init__(self, device)
+        if tokenizer is None:
+            tokenizer = AutoTokenizer.from_pretrained(llm_id, use_fast=True)
+        if tokenizer.pad_token is None:
+            tokenizer.pad_token = tokenizer.eos_token
+        self.tokenizer = tokenizer
+
+        if llm is None:
+            llm = AutoModelForCausalLM.from_pretrained(
+                llm_id,
+                torch_dtype=torch_dtype,
+                device_map={"": device},
+                attn_implementation=attn_implementation,
+            )
+        self.llm = llm
+        self.llm.resize_token_embeddings(len(self.tokenizer))
+
+        self.encoder = TransformerCNNEncoder(patch_size=patch_size, max_patches=max_patches).to(device)
+        self.projector = MLPProjector(
+            ENCODER_OUTPUT_DIM, self.llm.config.hidden_size, device=device
+        ).to(device)
+        self.patch_size = patch_size
+
+        self.lora_enabled = False
+        self.original_llm = None
+        for p in self.llm.parameters():
+            p.requires_grad = False
+
+        self.loss_mode = "full"
+        self.gradient_checkpointing = False
+
+    # ------------------------------------------------------------------ switches
+    def set_loss_mode(self, mode: str) -> None:
+        if mode not in LOSS_MODES:
+            raise ValueError(f"loss_mode must be one of {LOSS_MODES}, got {mode!r}")
+        self.loss_mode = mode
+
+    def set_gradient_checkpointing(self, enabled: bool) -> None:
+        if enabled:
+            self.llm.gradient_checkpointing_enable(
+                gradient_checkpointing_kwargs={"use_reentrant": False}
+            )
+            self.llm.config.use_cache = False
+        elif self.gradient_checkpointing:
+            self.llm.gradient_checkpointing_disable()
+            self.llm.config.use_cache = True
+        self.gradient_checkpointing = enabled
+
+    # ------------------------------------------------------------------ training
+    def parameter_groups(
+        self,
+        lr_encoder: float = 2e-4,
+        lr_projector: float = 1e-4,
+        lr_lora: float = 1e-4,
+        weight_decay: float = 1e-2,
+    ) -> list[dict]:
+        """AdamW groups with OpenTSLM's defaults (LoRA uses the projector rate there)."""
+        groups = [
+            {"name": "encoder", "params": [p for p in self.encoder.parameters() if p.requires_grad], "lr": lr_encoder},
+            {"name": "projector", "params": [p for p in self.projector.parameters() if p.requires_grad], "lr": lr_projector},
+        ]
+        if self.lora_enabled:
+            groups.append({"name": "lora", "params": self.get_lora_parameters(), "lr": lr_lora})
+        for g in groups:
+            g["weight_decay"] = weight_decay
+        return [g for g in groups if g["params"]]
+
+    def trainable_parameter_count(self) -> int:
+        return sum(p.numel() for g in self.parameter_groups() for p in g["params"])
+
+    def _inputs_with_answers(self, batch: list[dict]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Released layout from OpenTSLMSP.compute_loss: prompt, then answer tokens, labels on answers."""
+        answers = [b["answer"] for b in batch]
+        inputs_embeds, attention_mask = self.pad_and_apply_batch(batch)
+        batch_size, prompt_len, _ = inputs_embeds.size()
+
+        ans_tok = self.tokenizer(answers, return_tensors="pt", padding=True, truncation=True)
+        ans_ids = ans_tok.input_ids.to(self.device, non_blocking=True)
+        ans_mask = ans_tok.attention_mask.to(self.device, non_blocking=True)
+        ans_emb = self.llm.get_input_embeddings()(ans_ids)
+
+        inputs_embeds = torch.cat([inputs_embeds, ans_emb], dim=1)
+        attention_mask = torch.cat([attention_mask, ans_mask], dim=1)
+        labels = torch.full(
+            (batch_size, attention_mask.size(1)), -100, device=self.device, dtype=torch.long
+        )
+        labels[:, prompt_len:] = ans_ids
+        return inputs_embeds, attention_mask, labels
+
+    def _backbone_and_head(self):
+        model = self.llm.get_base_model() if hasattr(self.llm, "get_base_model") else self.llm
+        return model.model, model.lm_head
+
+    def compute_loss(self, batch: list[dict]) -> torch.Tensor:
+        if self.loss_mode == "full":
+            return super().compute_loss(batch)
+
+        inputs_embeds, attention_mask, labels = self._inputs_with_answers(batch)
+        backbone, lm_head = self._backbone_and_head()
+        hidden = backbone(
+            inputs_embeds=inputs_embeds, attention_mask=attention_mask, use_cache=False
+        ).last_hidden_state
+        # position t predicts token t + 1, as in transformers' causal LM loss
+        shift_hidden = hidden[:, :-1, :]
+        shift_labels = labels[:, 1:]
+
+        if self.loss_mode == "answer_only":
+            keep = shift_labels != -100
+            logits = lm_head(shift_hidden[keep]).float()
+            return F.cross_entropy(logits, shift_labels[keep])
+
+        from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
+
+        loss_fn = LigerFusedLinearCrossEntropyLoss(ignore_index=-100)
+        return loss_fn(
+            lm_head.weight,
+            shift_hidden.reshape(-1, shift_hidden.size(-1)),
+            shift_labels.reshape(-1),
+        )
+
+    # ------------------------------------------------------------------ inference
+    @torch.no_grad()
+    def generate_left_padded(
+        self, batch: list[dict], max_new_tokens: int = 64, **generate_kwargs
+    ) -> list[str]:
+        """Batched greedy decoding.
+
+        The released ``generate`` right-pads the prompt embeddings, which is only correct for
+        batch size 1. Here each row is moved to the right edge so new tokens follow real text.
+        """
+        embeds, mask = self.pad_and_apply_batch(batch)
+        batch_size, length, hidden = embeds.shape
+        left_embeds = embeds.new_zeros(batch_size, length, hidden)
+        left_mask = mask.new_zeros(batch_size, length)
+        for i, n in enumerate(mask.sum(dim=1).tolist()):
+            left_embeds[i, length - n :] = embeds[i, :n]
+            left_mask[i, length - n :] = 1
+        generate_kwargs.setdefault("do_sample", False)
+        ids = self.llm.generate(
+            inputs_embeds=left_embeds,
+            attention_mask=left_mask,
+            max_new_tokens=max_new_tokens,
+            pad_token_id=self.tokenizer.pad_token_id,
+            **generate_kwargs,
+        )
+        return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
+
+
+def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
+    """Build from the ``model:`` section of a config.
+
+    Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
+    gradient_checkpointing, loss.
+    """
+    model = EfficientSoftPrompt(
+        cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
+        device,
+        attn_implementation=cfg.get("attn", "eager"),
+        patch_size=int(cfg.get("patch_size", 4)),
+        max_patches=int(cfg.get("max_patches", 1024)),
+    )
+    lora = cfg.get("lora", {}) or {}
+    if lora.get("enabled", True):
+        model.enable_lora(
+            lora_r=int(lora.get("r", 16)),
+            lora_alpha=int(lora.get("alpha", 32)),
+            lora_dropout=float(lora.get("dropout", 0.0)),
+            target_modules=list(lora.get("targets", LORA_TARGETS)),
+        )
+    model.set_loss_mode(cfg.get("loss", "full"))
+    model.set_gradient_checkpointing(bool(cfg.get("gradient_checkpointing", False)))
+    return model
