@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Data, checkpoints and run outputs (results/ CSVs and plots are committed)
+data/raw/
+runs/
+checkpoints/
+wandb/
+*.h5
+*.pt
+*.safetensors
+results/**/traces/
+results/**/*.pickle
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
