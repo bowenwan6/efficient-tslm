@@ -59,6 +59,10 @@ class EfficientSoftPrompt(OpenTSLMSP):
             tokenizer = AutoTokenizer.from_pretrained(llm_id, use_fast=True)
         if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
+        # pad_and_apply_batch keeps the first `length` positions of every tokenized piece, which
+        # is only correct with right padding; some tokenizer configs (e.g. unsloth's copy of
+        # Llama-3.2-1B) default to left padding and would hand the model padding instead of text.
+        tokenizer.padding_side = "right"
         self.tokenizer = tokenizer
 
         if llm is None:

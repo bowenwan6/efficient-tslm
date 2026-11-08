@@ -106,3 +106,19 @@ def test_packed_layout_loss_modes_agree(make_model):
     full = model.compute_loss(batch)
     model.set_loss_mode("answer_only")
     torch.testing.assert_close(model.compute_loss(batch), full, rtol=1e-5, atol=1e-6)
+
+
+def test_prompt_pieces_survive_a_left_padding_tokenizer(make_model):
+    model = make_model()
+    model.tokenizer.padding_side = "left"  # what some tokenizer configs ship with
+    from efficient_tslm.models import EfficientSoftPrompt
+
+    model = EfficientSoftPrompt(None, "cpu", llm=model.llm, tokenizer=model.tokenizer, max_patches=256)
+    assert model.tokenizer.padding_side == "right"
+    sample = {"pre_prompt": "the engine signal", "time_series_text": ["channel 1 mean 0.5"],
+              "time_series": torch.zeros(1, 8), "post_prompt": "what is the trend of the signal ? Answer:",
+              "answer": "steady rise"}
+    _, mask = model.pad_and_apply_batch([sample])
+    tok = model.tokenizer
+    n_text = sum(len(tok(t).input_ids) for t in ["the engine signal", "channel 1 mean 0.5", sample["post_prompt"]])
+    assert int(mask.sum()) == n_text + 8 // model.patch_size
