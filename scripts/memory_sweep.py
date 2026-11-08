@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import gc
 import json
+import os
 from pathlib import Path
 
 import torch
@@ -30,7 +31,8 @@ from efficient_tslm.utils import (
     write_json,
 )
 
-BUILD_KEYS = ("llm_id", "attn", "patch_size", "max_patches", "lora")
+BUILD_KEYS = ("llm_id", "attn", "patch_size", "max_patches", "lora", "liger", "tiled_mlp_chunk",
+              "encoder_checkpointing", "bf16_compute")
 
 
 def make_inputs(spec: dict, eos: str, patch_size: int, seed: int) -> list[tuple[str, list[dict]]]:
@@ -79,7 +81,13 @@ def main() -> None:
             del model
             gc.collect()
             torch.cuda.empty_cache() if torch.cuda.is_available() else None
-            model = build_model(model_cfg, device)
+            try:
+                model = build_model(model_cfg, device)
+            except Exception as exc:  # e.g. a kernel patch that does not fit this model
+                print(f"{run['name']}: build failed: {exc}", flush=True)
+                append_csv(csv_path.with_suffix(".errors.csv"), {"run": run["name"], "error": str(exc)[:300]})
+                model, built_with = None, None
+                continue
             built_with = build_key
         model.set_loss_mode(model_cfg.get("loss", "full"))
         model.set_gradient_checkpointing(bool(model_cfg.get("gradient_checkpointing", False)))
@@ -102,7 +110,13 @@ def main() -> None:
                 "gradient_checkpointing": bool(model_cfg.get("gradient_checkpointing", False)),
                 "loss_mode": model_cfg.get("loss", "full"),
                 "lora": bool((model_cfg.get("lora") or {}).get("enabled", True)),
-                "patch_size": model.patch_size, **tokens, **stats.as_dict(),
+                "patch_size": model.patch_size,
+                "bf16_compute": bool(model_cfg.get("bf16_compute", False)),
+                "encoder_checkpointing": bool(model_cfg.get("encoder_checkpointing", False)),
+                "tiled_mlp_chunk": model_cfg.get("tiled_mlp_chunk") or "",
+                "liger": bool(model_cfg.get("liger", False)),
+                "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF", ""),
+                **tokens, **stats.as_dict(),
                 "tokens_per_s": round(tps, 1) if tps != "" else "",
                 "warmup": measure.get("warmup", 3), "steps": measure.get("steps", 10),
             }

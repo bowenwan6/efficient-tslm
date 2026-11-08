@@ -28,7 +28,9 @@ def tiny_tokenizer() -> PreTrainedTokenizerFast:
     )
 
 
-def tiny_model(attn: str = "eager", patch_size: int = 4, lora: bool = True, seed: int = 0) -> EfficientSoftPrompt:
+def tiny_model(
+    attn: str = "eager", patch_size: int = 4, lora: bool = True, seed: int = 0, device: str = "cpu"
+) -> EfficientSoftPrompt:
     torch.manual_seed(seed)
     tok = tiny_tokenizer()
     cfg = LlamaConfig(
@@ -36,9 +38,9 @@ def tiny_model(attn: str = "eager", patch_size: int = 4, lora: bool = True, seed
         num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=8192,
         tie_word_embeddings=True, pad_token_id=tok.pad_token_id, eos_token_id=tok.eos_token_id,
     )
-    llm = LlamaForCausalLM._from_config(cfg, attn_implementation=attn).float()
+    llm = LlamaForCausalLM._from_config(cfg, attn_implementation=attn).float().to(device)
     model = EfficientSoftPrompt(
-        None, "cpu", attn_implementation=attn, patch_size=patch_size, max_patches=256,
+        None, device, attn_implementation=attn, patch_size=patch_size, max_patches=256,
         llm=llm, tokenizer=tok,
     )
     if lora:

@@ -1,0 +1,7 @@
+# Loss parity for the t1_long switches: same seed, same input (10,617 tokens), 20 steps each.
+# Pass rules fixed before the run: recompute-only changes within 0.2% of the reference loss at
+# every step; precision or kernel changes within 1% at every step and 0.5% on average.
+inherit: t1_long.yaml
+name: t1_parity
+measure: {warmup: 0, steps: 20, seed: 0}
+inputs: {kind: enginemt_like, channels: 33, lengths: [1200]}

@@ -1,0 +1,9 @@
+config,run,input,attn,gradient_checkpointing,loss_mode,lora,patch_size,bf16_compute,encoder_checkpointing,tiled_mlp_chunk,liger,alloc_conf,ts_tokens,text_tokens,total_tokens,status,peak_allocated_gib,peak_reserved_gib,step_ms,last_loss,error,losses,tokens_per_s,warmup,steps
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L120,sdpa,True,answer_only,True,4,True,True,4096,False,,990,716,1706,ok,2.855,3.027,126.6,1.5743744373321533,,6.654977;3.786731;1.574374,13475.5,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L240,sdpa,True,answer_only,True,4,True,True,4096,False,,1980,716,2696,ok,3.052,3.262,126.4,0.6448814868927002,,1.126097;0.799611;0.644881,21329.1,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L360,sdpa,True,answer_only,True,4,True,True,4096,False,,2970,716,3686,ok,3.249,3.492,127.7,0.3725709319114685,,0.555548;0.464015;0.372571,28864.5,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L480,sdpa,True,answer_only,True,4,True,True,4096,False,,3960,716,4676,ok,3.421,3.646,169.4,0.10779178887605667,,0.287762;0.193241;0.107792,27603.3,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L600,sdpa,True,answer_only,True,4,True,True,4096,False,,4950,716,5666,ok,3.53,3.967,203.2,0.059126973152160645,,0.077639;0.070238;0.059127,27883.9,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L1200,sdpa,True,answer_only,True,4,True,True,4096,False,,9900,717,10617,ok,4.075,4.918,404.9,0.05416179075837135,,0.094591;0.046982;0.054162,26221.3,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L1800,sdpa,True,answer_only,True,4,True,True,4096,False,,14850,717,15567,ok,4.701,5.406,655.0,0.025799062103033066,,0.019616;0.027219;0.025799,23766.4,1,2
+t1_long,bf16_lora_enc_ckpt_tiled_mlp,emt_C33_L6000,sdpa,True,answer_only,True,4,True,True,4096,False,,49500,717,50217,ok,9.549,10.391,3830.2,0.010283369570970535,,0.014298;0.025595;0.010283,13110.8,1,2

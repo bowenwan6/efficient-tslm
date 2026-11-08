@@ -78,7 +78,11 @@ def main() -> None:
         collate_fn=collate, drop_last=True, persistent_workers=workers > 0,
     )
     accum = int(tr.get("grad_accum", 1))
-    total_steps = int(tr.get("max_steps") or (len(loader) // accum) * int(tr.get("epochs", 1)))
+    epoch_steps = (len(loader) // accum) * int(tr.get("epochs", 1))
+    total_steps = int(tr.get("max_steps") or epoch_steps)  # where the run stops
+    # schedule: epoch keeps the learning-rate schedule over the full epochs even when max_steps
+    # or max_minutes stops the run earlier, so runs cut at the same step are comparable.
+    schedule_steps = epoch_steps if tr.get("schedule") == "epoch" else total_steps
     groups = model.parameter_groups(
         lr_encoder=float(tr.get("lr_encoder", 2e-4)),
         lr_projector=float(tr.get("lr_projector", 1e-4)),
@@ -87,8 +91,8 @@ def main() -> None:
     )
     params = [p for g in groups for p in g["params"]]
     optimizer = torch.optim.AdamW(groups)
-    scheduler = linear_warmup_decay(optimizer, total_steps, float(tr.get("warmup_frac", 0.03)))
-    print(f"{len(pairs)} training pairs, {total_steps} optimizer steps, "
+    scheduler = linear_warmup_decay(optimizer, schedule_steps, float(tr.get("warmup_frac", 0.03)))
+    print(f"{len(pairs)} training pairs, {total_steps} optimizer steps (schedule {schedule_steps}), "
           f"{sum(p.numel() for p in params):,} trainable parameters")
 
     model.train()
@@ -127,7 +131,8 @@ def main() -> None:
                 stop = True
                 break
     model.store_to_file(str(run_dir / "checkpoint.pt"))
-    write_json(run_dir / "summary.json", {"steps": step, "samples": seen, "minutes": round((time.time() - start) / 60, 1)})
+    write_json(run_dir / "summary.json", {"steps": step, "samples": seen, "schedule_steps": schedule_steps,
+                                          "minutes": round((time.time() - start) / 60, 1)})
     print(f"saved {run_dir / 'checkpoint.pt'}")
 
 

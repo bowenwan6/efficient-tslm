@@ -8,6 +8,7 @@ model:
   lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
   gradient_checkpointing: false
   loss: answer_only       # same loss as the released code, without full-vocabulary logits
+  layout: packed          # answer right after its own prompt (see models/softprompt.py)
 data:
   root: data/raw/enginemt
   split: data/splits/clean_v1.json
@@ -22,6 +23,7 @@ train:
   epochs: 1
   max_steps: null
   max_minutes: 0          # 0 = no time limit
+  schedule: epoch         # LR schedule spans the epochs even if max_steps/max_minutes stops earlier
   lr_encoder: 2.0e-4
   lr_projector: 1.0e-4
   lr_lora: 1.0e-4

@@ -157,16 +157,135 @@ python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml \
     --checkpoint runs/<run>/checkpoint.pt --per-stage 300
 ```
 
+Training configs use `layout: packed` (each answer right after its own prompt) and
+`schedule: epoch` (the learning-rate schedule spans the epoch even when `max_steps` or
+`max_minutes` stops a run early, so two runs cut at the same step are comparable).
+
+**Profiling.** One run of a memory config, with a torch.profiler trace and a CUDA memory
+snapshot (view at [pytorch.org/memory_viz](https://pytorch.org/memory_viz)):
+
+```bash
+python scripts/profile_step.py --config configs/memory/t1_sweep.yaml --run released --length 360
+```
+
+**Long inputs.** `configs/memory/t1_long.yaml` adds bf16 LoRA compute, encoder checkpointing,
+the tiled MLP and Liger kernels one at a time (switches in `EfficientSoftPrompt`), and
+`scripts/check_grads.py` compares the loss and gradients of every run at the same weights:
+
+```bash
+python scripts/memory_sweep.py --config configs/memory/t1_long.yaml
+python scripts/check_grads.py --config configs/memory/t1_parity.yaml --length 1200
+```
+
 Every run writes its resolved config, software versions, GPU and git commit next to its
 outputs. Each reported number states the GPU, data type, batch size, tokens per step, warm-up
 steps and repeats; the encoder, prefill and decode are timed separately.
+
+## First results (Nov 8, 2026, one H200)
+
+One NVIDIA H200, PyTorch 2.9.1 + CUDA 12.8, Transformers 4.57.6, PEFT 0.21.2. The Llama-3.2-1B
+weights came from the public copy [`unsloth/Llama-3.2-1B`](https://huggingface.co/unsloth/Llama-3.2-1B)
+(same weights; the official repository is gated). Memory is `torch.cuda.max_memory_reserved` in
+GiB at batch 1, as in OpenTSLM's script. CSVs, profiles and training logs:
+[`results/2026-11-08_h200/`](results/2026-11-08_h200). Throughput numbers are for the H200;
+the before/after comparisons for the report will be repeated on the L4.
+
+**OpenTSLM Table 11, reproduced** (SoftPrompt, no LoRA, random series of 10,000 points):
+
+| Series | Tokens | Paper | Ours, reserved | Ours, allocated |
+|---|---:|---:|---:|---:|
+| 1 | 2,569 | 29.5 | 29.6 | 28.2 |
+| 2 | 5,090 | 93.3 | 99.2 | 90.3 |
+| 3 | 7,611 | out of memory | out of memory | out of memory |
+
+With LoRA rank 16 on all linear layers (our baseline) the same inputs take 32.7 and 105.6 GiB.
+
+**Technique 1 on EngineMT-shaped inputs** (33 channels, 4 samples per token; each row adds one
+change to the row above; peak reserved GiB):
+
+| Tokens per input | 1,706 | 2,696 | 3,686 | 4,676 | 5,666 | 10,617 | 15,567 | 50,217 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Released code | 18.5 | 35.4 | 58.7 | 88.6 | 125.7 | OOM | | |
+| + SDPA | 9.8 | 14.0 | 18.1 | 22.3 | 26.4 | 47.1 | 67.9 | OOM |
+| + answer-only logits | 6.9 | 9.5 | 11.9 | 14.5 | 17.0 | 29.3 | 41.9 | 129.1 |
+| + gradient checkpointing | 3.2 | 3.6 | 4.1 | 4.4 | 4.8 | 6.8 | 8.8 | 22.4 |
+| + bf16 LoRA compute, encoder checkpointing, tiled MLP | 3.0 | 3.3 | 3.5 | 3.6 | 4.0 | 4.9 | 5.4 | 10.4 |
+
+<p align="center">
+  <img src="results/2026-11-08_h200/memory/memory_t1.png" alt="Peak reserved memory against tokens per input for each Technique 1 setting, with OpenTSLM's Table 11 values" width="80%">
+</p>
+
+- One EngineMT window at 4 samples per token (5,666 tokens) drops from 125.7 to 4.0 GiB, about
+  31x less. The step takes 654 ms with the released code, 196 ms with SDPA, 243 ms after
+  checkpointing and 203 ms with the last row. Liger's fused cross-entropy gives the same memory
+  as answer-only logits.
+- A 10-cycle engine history (50,217 tokens) takes 22.4 GiB with the first three fixes, right at
+  the L4's 24 GB (22.4 GiB), and 10.4 GiB with the last row (3.8 s per step, 10.3 GiB with
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`).
+
+**Going below 24 GB on the 10-cycle input** (50,217 tokens, each row adds one change; GiB):
+
+| Setting | Reserved | Allocated | Step |
+|---|---:|---:|---:|
+| SDPA + answer-only logits + gradient checkpointing | 22.4 | 19.7 | 4.2 s |
+| + bf16 compute for LoRA (adapters keep fp32 master weights; PEFT's fp32 input cast is off) | 16.0 | 14.1 | 3.6 s |
+| + checkpointing of the time-series encoder | 14.4 | 12.4 | 3.6 s |
+| + tiled MLP, 4,096-token chunks ([ALST](https://arxiv.org/abs/2506.13996), [MsT](https://arxiv.org/abs/2407.15892)) | 10.6 | 9.6 | 3.8 s |
+| same, with `expandable_segments` | 10.3 | 9.6 | 3.8 s |
+
+The CUDA memory snapshot showed the LoRA forward pass as the largest block after the first fixes:
+PEFT keeps adapters in fp32 and casts every LoRA input to fp32, which stores an fp32 copy of each
+input for the backward pass. Liger's RMSNorm/SwiGLU kernels were not measured: liger-kernel 0.8.5
+needs Transformers 5, and we pin 4.57.
+
+Checks, same weights and input (10,617 tokens), one forward and backward, pass rules written
+before the run: encoder checkpointing and the tiled MLP leave the loss unchanged and change the
+gradients of the encoder, projector and LoRA weights by at most 0.22% (relative L2; rule 1%);
+bf16 LoRA compute changes the loss by 0.05% and the gradients by at most 1.13% (rules 0.5% and
+5%). On CPU in fp32 the tiled MLP and encoder checkpointing give identical losses and gradients
+(unit test). A 20-step comparison on one repeated batch, also with rules set in advance (0.2% /
+1% per step), did **not** pass: the first step agrees within 0.05%, but the runs drift apart
+after a few optimizer updates as the loss falls toward zero on the memorized batch. Training
+curves will be compared on real data instead.
+
+- Training is overhead-bound at 330 time-series tokens: about 26 samples/s at batch 8, with the
+  main Python process at about 90% CPU and the GPU at 60-100%. Profiling that loop is part of the
+  mid-point.
+
+**Accuracy preview on clean_v1** (300 test questions per stage, one seed, not final):
+
+| Model | Training | Understanding BLEU-4 / ROUGE-L | Perception acc. / macro-F1 | Reasoning acc. / macro-F1 | Decision BLEU-4 / ROUGE-L |
+|---|---|---|---|---|---|
+| Most common training answer | none | | 59.8% (whole clean test) | 24.1% (whole clean test) | |
+| Question only, no signal | 1 epoch | 0.454 / 0.611 | 64.3% / 0.339 | 30.7% / 0.151 | 0.420 / 0.552 |
+| SoftPrompt, 60 samples per token | 0.46 epoch | 0.509 / 0.668 | 63.7% / 0.342 | 29.7% / 0.233 | 0.418 / 0.556 |
+| + wavelet denoising | 0.46 epoch, same steps | 0.505 / 0.666 | 63.0% / 0.342 | 30.7% / 0.253 | 0.416 / 0.554 |
+
+The two SoftPrompt rows share the seed, the data order and the learning-rate path and stop at
+the same step; the question-only model had a full epoch, so that comparison is not like for
+like yet. Paired over the same questions: reading the signal improves understanding (ROUGE-L
++0.058, 95% bootstrap CI [+0.030, +0.086]) and leaves the other stages unchanged; wavelet
+denoising changes nothing measurable (understanding ROUGE-L -0.003, CI [-0.013, +0.006];
+perception and reasoning McNemar p = 0.77 and 0.38). On perception, the question alone is only
+a few points above always answering "a".
+
+**Two problems in the released training path, fixed here.**
+1. Prompt pieces are tokenized with padding and then cut to their length from the left, which
+   assumes right padding. With a tokenizer configured for left padding (the public
+   Llama-3.2-1B copy above is) the model receives padding instead of most of the prompt. We
+   force right padding. The misplaced padding also left masked positions inside the sequence,
+   which made SDPA build a full attention mask; all numbers above were measured after the fix.
+2. `compute_loss` appends each answer, starting with BOS, after the right-padded prompt, so the
+   first answer token is learned from a padding position, and the model does not continue a
+   prompt that ends in "Answer:". Training runs use `layout: packed`; memory runs keep the
+   released layout.
 
 ## Milestones
 
 | Date | Milestone | Status |
 |---|---|---|
-| Sat Nov 7 | Data pipeline and clean split; metrics; ITFormer and question-only baselines; released-code memory reproduced | split and metrics done; runs in progress |
-| Fri Nov 13 | Mid-point: profile of the released code; Technique 1 from 1k to 16k tokens; LoRA on the clean split | planned |
+| Sat Nov 7 | Data pipeline and clean split; metrics; ITFormer and question-only baselines; released-code memory reproduced | done except the ITFormer re-run |
+| Fri Nov 13 | Mid-point: profile of the released code; Technique 1 from 1k to 16k tokens; LoRA on the clean split | measured on an H200; L4 repeat and LoRA run pending |
 | Sun Nov 22 | Technique 2 (both arms at 330 tokens) and the 10-cycle test; learning-rate sweeps for both methods | planned |
 | Sun Nov 29 | Final runs with three seeds, including both Technique 2 arms; first 8-bit and 4-bit models | planned |
 | Sun Dec 6 | Separate time-series scales; SGLang latency; Jetson Orin projection | planned |
