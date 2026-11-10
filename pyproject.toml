@@ -34,7 +34,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-kernels = ["liger-kernel>=0.6"]
+kernels = ["liger-kernel>=0.6,<0.8.5"]   # 0.8.5 needs transformers 5
 track = ["wandb>=0.18"]
 quant = ["llmcompressor>=0.15"]
 dev = ["pytest>=8", "ruff>=0.6"]
