@@ -33,6 +33,7 @@ from torch.utils.data import DataLoader
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import EngineMTQADataset, collate, read_split_pairs
 from efficient_tslm.models import build_model
+from efficient_tslm.profiling.trace import summarize_trace
 from efficient_tslm.train import linear_warmup_decay
 from efficient_tslm.utils import (
     GIB,
@@ -82,16 +83,8 @@ def save_profile(prof, out: Path, steps: int, wall_s: float) -> dict:
     events = prof.key_averages()
     (out / "ops_by_gpu_time.txt").write_text(_table(events, ("device_time_total", "cuda_time_total")))
     (out / "ops_by_cpu_time.txt").write_text(_table(events, ("cpu_time_total",)))
-    phases = ("fetch", "forward", "backward", "optimizer", "assemble_inputs", "llm_forward", "loss")
-    per_step = {e.key: round(e.cpu_time_total / 1e3 / steps, 2) for e in events if e.key in phases}
-    gpu_us = sum(getattr(e, "self_device_time_total", 0) or 0 for e in events)
-    summary = {
-        "steps": steps,
-        "wall_ms_per_step": round(wall_s * 1e3 / steps, 2),
-        "cpu_ms_per_step_by_phase": per_step,
-        "gpu_kernel_ms_per_step": round(gpu_us / 1e3 / steps, 2),
-        "gpu_busy_share": round(gpu_us / 1e6 / wall_s, 3) if wall_s else None,
-    }
+    # from the trace: operator averages merge a range's host and GPU copies under one name
+    summary = {"wall_ms_per_step": round(wall_s * 1e3 / steps, 2), **summarize_trace(f"{trace}.gz", steps)}
     write_json(out / "summary.json", summary)
     return summary
 
