@@ -6,18 +6,28 @@
 
 Writes runs/<time>_<name>/ with train_log.csv, checkpoint.pt (encoder, projector, LoRA) and
 the resolved config. ``train.max_minutes`` stops cleanly at a time budget.
+
+Every log row carries ``order_hash``, a hash of all sample ids seen so far: two runs that log
+the same hash at a step have trained on the same samples in the same order up to that step.
+``train.profile: {start: 100, steps: 10}`` records those optimizer steps with torch.profiler
+into runs/<run>/profile/ (trace, operator tables and a time summary).
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import random
+import shutil
 import time
+import zlib
 from pathlib import Path
 
 import torch
 from torch.nn.utils import clip_grad_norm_
+from torch.profiler import ProfilerActivity, profile, record_function
 from torch.utils.data import DataLoader
 
 from efficient_tslm.config import load_config
@@ -45,6 +55,45 @@ def load_train_pairs(data_cfg: dict, seed: int):
     if max_pairs and len(pairs) > max_pairs:
         pairs = random.Random(seed).sample(pairs, max_pairs)
     return pairs
+
+
+def sample_id(sample: dict) -> str:
+    """Stable id of one question: jsonl line, stage and a checksum of the reference answer."""
+    return f"{sample['row']}/{sample['stage']}/{zlib.crc32(sample['reference'].encode()):08x}"
+
+
+def _table(events, keys: tuple[str, ...], rows: int = 40) -> str:
+    for key in keys:
+        try:
+            return events.table(sort_by=key, row_limit=rows)
+        except (KeyError, AttributeError, ValueError):
+            continue
+    return events.table(row_limit=rows)
+
+
+def save_profile(prof, out: Path, steps: int, wall_s: float) -> dict:
+    """Trace, operator tables and the time per training phase of the profiled steps."""
+    out.mkdir(parents=True, exist_ok=True)
+    trace = out / "trace.json"
+    prof.export_chrome_trace(str(trace))
+    with trace.open("rb") as src, gzip.open(f"{trace}.gz", "wb") as dst:
+        shutil.copyfileobj(src, dst)
+    trace.unlink()
+    events = prof.key_averages()
+    (out / "ops_by_gpu_time.txt").write_text(_table(events, ("device_time_total", "cuda_time_total")))
+    (out / "ops_by_cpu_time.txt").write_text(_table(events, ("cpu_time_total",)))
+    phases = ("fetch", "forward", "backward", "optimizer", "assemble_inputs", "llm_forward", "loss")
+    per_step = {e.key: round(e.cpu_time_total / 1e3 / steps, 2) for e in events if e.key in phases}
+    gpu_us = sum(getattr(e, "self_device_time_total", 0) or 0 for e in events)
+    summary = {
+        "steps": steps,
+        "wall_ms_per_step": round(wall_s * 1e3 / steps, 2),
+        "cpu_ms_per_step_by_phase": per_step,
+        "gpu_kernel_ms_per_step": round(gpu_us / 1e3 / steps, 2),
+        "gpu_busy_share": round(gpu_us / 1e6 / wall_s, 3) if wall_s else None,
+    }
+    write_json(out / "summary.json", summary)
+    return summary
 
 
 def main() -> None:
@@ -98,41 +147,79 @@ def main() -> None:
     model.train()
     max_seconds = float(tr.get("max_minutes", 0)) * 60
     log_every, save_every = int(tr.get("log_every", 20)), int(tr.get("save_every", 0))
-    start, step, micro, running, seen = time.time(), 0, 0, 0.0, 0
+    prof_cfg = tr.get("profile") or {}
+    prof_start, prof_steps = int(prof_cfg.get("start", 0)), int(prof_cfg.get("steps", 0))
+    prof, prof_t0, prof_summary = None, 0.0, None
+    order = hashlib.sha1()
+    start, step, micro, seen = time.time(), 0, 0, 0
+    running, since_log, data_wait = 0.0, 0, 0.0
     stop = False
     while not stop:
-        for batch in loader:
-            loss = model.compute_loss(batch)
-            (loss / accum).backward()
+        batches = iter(loader)
+        while True:
+            fetch_t0 = time.perf_counter()
+            with record_function("fetch"):
+                batch = next(batches, None)
+            if batch is None:
+                break
+            data_wait += time.perf_counter() - fetch_t0
+            order.update(("|".join(sample_id(s) for s in batch) + ";").encode())
+            with record_function("forward"):
+                loss = model.compute_loss(batch)
+            with record_function("backward"):
+                (loss / accum).backward()
             running += float(loss.detach())
             micro += 1
+            since_log += 1
             seen += len(batch)
             if micro % accum:
                 continue
-            grad_norm = clip_grad_norm_(params, float(tr.get("grad_clip", 1.0)))
-            optimizer.step()
-            scheduler.step()
-            optimizer.zero_grad(set_to_none=True)
+            with record_function("optimizer"):
+                grad_norm = clip_grad_norm_(params, float(tr.get("grad_clip", 1.0)))
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad(set_to_none=True)
             step += 1
+            if prof_steps and step == prof_start:
+                activities = [ProfilerActivity.CPU]
+                if torch.cuda.is_available():
+                    activities.append(ProfilerActivity.CUDA)
+                    torch.cuda.synchronize()
+                prof = profile(activities=activities)
+                prof.start()
+                prof_t0 = time.perf_counter()
+            elif prof is not None and step == prof_start + prof_steps:
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                prof.stop()
+                prof_summary = save_profile(prof, run_dir / "profile", prof_steps, time.perf_counter() - prof_t0)
+                print({"profile": prof_summary}, flush=True)
+                prof = None
             elapsed = time.time() - start
             if step % log_every == 0 or step == total_steps:
                 row = {
-                    "step": step, "samples": seen, "loss": round(running / (log_every * accum), 4),
+                    "step": step, "samples": seen, "loss": round(running / since_log, 4),
                     "grad_norm": round(float(grad_norm), 3), "lr": scheduler.get_last_lr()[0],
                     "elapsed_s": round(elapsed, 1), "samples_per_s": round(seen / elapsed, 2),
+                    "data_wait_s": round(data_wait, 1),
                     "peak_reserved_gib": round(torch.cuda.max_memory_reserved() / GIB, 2) if torch.cuda.is_available() else -1,
+                    "order_hash": order.hexdigest()[:12],
                 }
                 append_csv(run_dir / "train_log.csv", row)
                 print(row, flush=True)
-                running = 0.0
+                running, since_log = 0.0, 0
             if save_every and step % save_every == 0:
                 model.store_to_file(str(run_dir / "checkpoint.pt"))
             if step >= total_steps or (max_seconds and elapsed > max_seconds):
                 stop = True
                 break
     model.store_to_file(str(run_dir / "checkpoint.pt"))
-    write_json(run_dir / "summary.json", {"steps": step, "samples": seen, "schedule_steps": schedule_steps,
-                                          "minutes": round((time.time() - start) / 60, 1)})
+    write_json(run_dir / "summary.json", {
+        "steps": step, "samples": seen, "schedule_steps": schedule_steps,
+        "minutes": round((time.time() - start) / 60, 1), "data_wait_minutes": round(data_wait / 60, 2),
+        "order_hash": order.hexdigest(), "profile": prof_summary,
+        "peak_reserved_gib": round(torch.cuda.max_memory_reserved() / GIB, 2) if torch.cuda.is_available() else None,
+    })
     print(f"saved {run_dir / 'checkpoint.pt'}")
 
 
