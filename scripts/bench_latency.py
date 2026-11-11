@@ -122,7 +122,7 @@ def main() -> None:
 
     # 1) answers: every question, several requests in flight
     def answer(item: dict) -> dict:
-        record = {k: item[k] for k in ("row", "stage", "attribute", "reference")}
+        record = {k: item[k] for k in ("index", "row", "stage", "attribute", "reference") if k in item}
         try:
             res = generate(args.url, item, args.open_max_new_tokens, stream=False, timeout=args.timeout)
             record.update(prediction=res["text"].strip(), completion_tokens=res["meta"].get("completion_tokens"))

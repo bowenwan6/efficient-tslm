@@ -59,8 +59,9 @@ def load_train_pairs(data_cfg: dict, seed: int):
 
 
 def sample_id(sample: dict) -> str:
-    """Stable id of one question: jsonl line, stage and a checksum of the reference answer."""
-    return f"{sample['row']}/{sample['stage']}/{zlib.crc32(sample['reference'].encode()):08x}"
+    """Stable id of one question: jsonl line, stage and a checksum of the question and its answer."""
+    text = sample["post_prompt"] + "\n" + sample["reference"]
+    return f"{sample['row']}/{sample['stage']}/{zlib.crc32(text.encode()):08x}"
 
 
 def _table(events, keys: tuple[str, ...], rows: int = 40) -> str:

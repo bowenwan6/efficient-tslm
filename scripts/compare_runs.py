@@ -96,11 +96,19 @@ def compare_curves(ref: Path, runs: list[Path], window: int, start: int) -> dict
     return out
 
 
-def _read_predictions(path: Path) -> dict[tuple, dict]:
+def _read_predictions(path: Path) -> dict[int, dict]:
+    """Records by question index (their line number when the file has no ``index`` field)."""
     if path.is_dir():
         path = path / "predictions.jsonl"
     rows = [json.loads(line) for line in path.open()]
-    return {(r["row"], r["stage"], r["reference"]): r for r in rows}
+    out = {int(r.get("index", line)): r for line, r in enumerate(rows)}
+    if len(out) != len(rows):
+        raise SystemExit(f"{path}: duplicate question index")
+    return out
+
+
+def _same_question(a: dict, b: dict) -> bool:
+    return (a["row"], a["stage"], a["reference"]) == (b["row"], b["stage"], b["reference"])
 
 
 def _paired_bootstrap(diff: np.ndarray, resamples: int = 10_000, seed: int = 0) -> tuple[float, float, float]:
@@ -113,9 +121,9 @@ def _paired_bootstrap(diff: np.ndarray, resamples: int = 10_000, seed: int = 0) 
 
 def compare_accuracy(ref: Path, run: Path) -> dict:
     a, b = _read_predictions(ref), _read_predictions(run)
-    keys = sorted(set(a) & set(b), key=lambda k: (k[1], k[0]))
-    out = {"reference": str(ref), "run": str(run), "only_in_reference": len(set(a) - set(b)),
-           "only_in_run": len(set(b) - set(a)), "groups": {}}
+    keys = sorted(k for k in set(a) & set(b) if _same_question(a[k], b[k]))
+    out = {"reference": str(ref), "run": str(run), "only_in_reference": len(set(a) - set(keys)),
+           "only_in_run": len(set(b) - set(keys)), "groups": {}}
     groups = {
         "closed": ([k for k in keys if a[k]["attribute"] == "close"], "correct", ACC_POINT, ACC_CI),
         "open": ([k for k in keys if a[k]["attribute"] == "open"], "rougeL", ROUGE_POINT, ROUGE_CI),
@@ -130,10 +138,10 @@ def compare_accuracy(ref: Path, run: Path) -> dict:
         ok = abs(mean) <= point_tol and lo >= -ci_tol and hi <= ci_tol
         passed &= ok
         per_stage = {
-            str(s): {"n": int(sum(k[1] == s for k in ks)),
-                     "reference": float(np.mean([float(a[k][field]) for k in ks if k[1] == s])),
-                     "run": float(np.mean([float(b[k][field]) for k in ks if k[1] == s]))}
-            for s in sorted({k[1] for k in ks})
+            str(s): {"n": int(sum(a[k]["stage"] == s for k in ks)),
+                     "reference": float(np.mean([float(a[k][field]) for k in ks if a[k]["stage"] == s])),
+                     "run": float(np.mean([float(b[k][field]) for k in ks if a[k]["stage"] == s]))}
+            for s in sorted({a[k]["stage"] for k in ks})
         }
         out["groups"][name] = {"metric": field, "n": len(ks), "reference": float(x.mean()),
                                "run": float(y.mean()), "difference": mean, "ci95": [lo, hi],
@@ -149,10 +157,9 @@ def compare_agreement(ref: Path, other: Path) -> dict:
     from efficient_tslm.eval.metrics import parse_options
 
     a = _read_predictions(ref)
-    rows = [json.loads(line) for line in other.open()]
-    b = {(r["row"], r["stage"], r["reference"]): r for r in rows}
-    keys = [k for k in b if k in a]
-    missing = [k for k in b if k not in a]
+    b = {int(r["index"]): r for r in map(json.loads, other.open())}
+    keys = [k for k in b if k in a and _same_question(a[k], b[k])]
+    missing = [k for k in b if k not in keys]
     empty = sum(not str(b[k].get("prediction", "")).strip() for k in keys)
     errors = sum(bool(b[k].get("error")) for k in keys)
     scorer = rouge_scorer.RougeScorer(["rougeL"], use_stemmer=False)
@@ -164,15 +171,15 @@ def compare_agreement(ref: Path, other: Path) -> dict:
     ok = strict_ok
     if closed:
         same = np.mean([parse_options(a[k]["prediction"]) == parse_options(b[k]["prediction"]) for k in closed])
-        acc_a = np.mean([parse_options(a[k]["prediction"]) == parse_options(k[2]) for k in closed])
-        acc_b = np.mean([parse_options(b[k]["prediction"]) == parse_options(k[2]) for k in closed])
+        acc_a = np.mean([parse_options(a[k]["prediction"]) == parse_options(a[k]["reference"]) for k in closed])
+        acc_b = np.mean([parse_options(b[k]["prediction"]) == parse_options(a[k]["reference"]) for k in closed])
         c_ok = same >= AGREE_SAME and abs(acc_b - acc_a) <= AGREE_ACC
         ok &= c_ok
         out["closed"] = {"n": len(closed), "same_option": float(same), "accuracy_reference": float(acc_a),
                          "accuracy_other": float(acc_b), "verdict": "PASS" if c_ok else "FAIL"}
     if open_:
-        ra = np.mean([scorer.score(k[2], a[k]["prediction"])["rougeL"].fmeasure for k in open_])
-        rb = np.mean([scorer.score(k[2], b[k]["prediction"])["rougeL"].fmeasure for k in open_])
+        ra = np.mean([scorer.score(a[k]["reference"], a[k]["prediction"])["rougeL"].fmeasure for k in open_])
+        rb = np.mean([scorer.score(a[k]["reference"], b[k]["prediction"])["rougeL"].fmeasure for k in open_])
         exact = np.mean([a[k]["prediction"].strip() == b[k]["prediction"].strip() for k in open_])
         o_ok = abs(rb - ra) <= AGREE_ROUGE
         ok &= o_ok

@@ -7,7 +7,8 @@
 Closed questions (stages 2-3): accuracy and macro-F1. Open questions (stages 1, 4): BLEU-4 and
 ROUGE-L. Writes predictions.jsonl and metrics.json next to the checkpoint (or under --out).
 Each prediction line also carries its own score (``correct`` or ``rougeL``), so two runs can be
-compared question by question (scripts/compare_runs.py).
+compared question by question (scripts/compare_runs.py). ``index`` is the question's position in
+the evaluation order and identifies it across runs.
 
 Closed and open questions can be sampled separately, e.g. every closed question and 1,000 open
 ones per stage: ``--closed-per-stage 0 --open-per-stage 1000``.
@@ -33,6 +34,7 @@ from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import STAGES, EngineMTQADataset, read_split_pairs
 from efficient_tslm.eval import closed_metrics, open_metrics
 from efficient_tslm.eval.metrics import parse_options
+from efficient_tslm.eval.select import choose_test_pairs
 from efficient_tslm.models import build_model
 from efficient_tslm.utils import default_device, env_info, write_json
 
@@ -87,16 +89,7 @@ def main() -> None:
 
     split = json.loads(Path(data["split"]).read_text())
     pairs = read_split_pairs(data["root"], split, "test")
-    pairs = [p for p in pairs if p.answer.strip()]  # some released answers are empty
-    by_stage = defaultdict(list)
-    for p in pairs:
-        by_stage[p.stage].append(p)
-    rng = random.Random(0)
-    chosen = []
-    for stage in sorted(by_stage):
-        group = by_stage[stage]
-        n = per_stage["close" if group[0].attribute == "close" else "open"]
-        chosen += group if not n or len(group) <= n else rng.sample(group, n)
+    chosen = choose_test_pairs(pairs, per_stage["close"], per_stage["open"])
 
     use_signal = bool(data.get("use_signal", True))
     ds = EngineMTQADataset(
@@ -121,12 +114,13 @@ def main() -> None:
         max_new = 8 if attribute == "close" else args.open_max_new_tokens
         size = batch_size[attribute]
         for start in range(0, len(idx), size):
-            batch = [sample_at(i) for i in idx[start : start + size]]
+            ids = idx[start : start + size]
+            batch = [sample_at(i) for i in ids]
             with torch.inference_mode():
                 preds = model.generate_left_padded(batch, max_new_tokens=max_new)
-            for s, pred in zip(batch, preds):
+            for i, s, pred in zip(ids, batch, preds):
                 pred = pred.strip()
-                record = {"row": s["row"], "stage": s["stage"], "attribute": s["attribute"],
+                record = {"index": i, "row": s["row"], "stage": s["stage"], "attribute": s["attribute"],
                           "reference": s["reference"], "prediction": pred}
                 if attribute == "close":
                     record["correct"] = parse_options(pred) == parse_options(s["reference"])

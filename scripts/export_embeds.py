@@ -24,6 +24,7 @@ import torch
 
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import EngineMTQADataset, read_split_pairs
+from efficient_tslm.eval.select import choose_test_pairs
 from efficient_tslm.models import build_model
 from efficient_tslm.utils import default_device, env_info
 
@@ -73,14 +74,23 @@ def main() -> None:
     model.eval()
 
     records = [json.loads(line) for line in Path(args.predictions).open()]
+    for line, r in enumerate(records):
+        r.setdefault("index", line)
+    # the questions of that evaluation, in its order; position in this list identifies a question
+    metrics = json.loads((Path(args.predictions).parent / "metrics.json").read_text())
+    split = json.loads(Path(data["split"]).read_text())
+    asked = choose_test_pairs(read_split_pairs(data["root"], split, "test"),
+                              int(metrics["per_stage"]["close"]), int(metrics["per_stage"]["open"]))
+    by_index = sorted(records, key=lambda r: r["index"])
+    if len(asked) != len(records) or any(
+        (p.row, p.stage, p.answer.strip()) != (r["row"], r["stage"], r["reference"]) for p, r in zip(asked, by_index)
+    ):
+        raise SystemExit("the predictions file does not match the evaluation order of this split")
     rng = random.Random(0)
     closed = [r for r in records if r["attribute"] == "close"]
     open_ = [r for r in records if r["attribute"] == "open"]
     chosen = rng.sample(closed, min(args.closed, len(closed))) + rng.sample(open_, min(args.open, len(open_)))
-
-    split = json.loads(Path(data["split"]).read_text())
-    by_key = {(p.row, p.stage, p.answer.strip()): p for p in read_split_pairs(data["root"], split, "test")}
-    pairs = [by_key[(r["row"], r["stage"], r["reference"])] for r in chosen]
+    pairs = [asked[r["index"]] for r in chosen]
     use_signal = bool(data.get("use_signal", True))
     ds = EngineMTQADataset(
         pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,
@@ -110,8 +120,8 @@ def main() -> None:
             n = int(mask[0].sum())
             r = chosen[i]
             items.append({
-                "row": r["row"], "stage": r["stage"], "attribute": r["attribute"],
-                "reference": r["reference"], "hf_prediction": r["prediction"],
+                "index": r["index"], "row": r["row"], "stage": r["stage"], "attribute": r["attribute"],
+                "reference": r["reference"], "question": pairs[i].question, "hf_prediction": r["prediction"],
                 "embeds": embeds[0, :n].to(torch.bfloat16).cpu().contiguous(),
             })
             if (i + 1) % 100 == 0:
