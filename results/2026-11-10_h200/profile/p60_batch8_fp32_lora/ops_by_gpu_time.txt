@@ -1,0 +1,46 @@
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                                   Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Calls  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                            llm_forward         0.00%       0.000us         0.00%       0.000us       0.000us        1.071s        42.26%        1.071s     107.128ms            10  
+                                                forward         0.48%      23.725ms        35.34%        1.760s     175.995ms       0.000us         0.00%        1.032s     103.163ms            10  
+                                            llm_forward         2.73%     136.070ms        10.55%     525.222ms      52.522ms       0.000us         0.00%     999.087ms      99.909ms            10  
+                                               aten::mm         4.67%     232.491ms         6.72%     334.715ms      35.085us     879.480ms        34.69%     879.480ms      92.189us          9540  
+       autograd::engine::evaluate_function: MmBackward0         0.58%      28.794ms         5.58%     277.986ms      81.045us       0.000us         0.00%     514.459ms     149.988us          3430  
+                                            MmBackward0         0.39%      19.298ms         5.00%     249.192ms      72.651us       0.000us         0.00%     514.459ms     149.988us          3430  
+                                        assemble_inputs         0.00%       0.000us         0.00%       0.000us       0.000us     424.314ms        16.74%     424.314ms      42.431ms            10  
+                                            aten::copy_         1.39%      69.434ms         4.52%     225.227ms      13.775us     421.384ms        16.62%     421.384ms      25.771us         16351  
+                                           aten::linear         0.13%       6.716ms         3.76%     187.276ms      51.734us       0.000us         0.00%     362.898ms     100.248us          3620  
+                                           aten::matmul         0.28%      13.701ms         3.05%     151.980ms      44.180us       0.000us         0.00%     357.836ms     104.022us          3440  
+                                               aten::to         0.28%      13.723ms         2.92%     145.293ms      12.355us       0.000us         0.00%     355.991ms      30.271us         11760  
+                                         aten::_to_copy         0.52%      25.923ms         2.64%     131.570ms      18.453us       0.000us         0.00%     355.991ms      49.929us          7130  
+autograd::engine::evaluate_function: ScaledDotProduc...         0.08%       4.028ms         0.63%      31.526ms     143.298us       0.000us         0.00%     343.177ms       1.560ms           220  
+            ScaledDotProductEfficientAttentionBackward0         0.03%       1.312ms         0.55%      27.498ms     124.990us       0.000us         0.00%     343.177ms       1.560ms           220  
+aten::_scaled_dot_product_efficient_attention_backwa...         0.07%       3.584ms         0.53%      26.186ms     119.027us       0.000us         0.00%     343.177ms       1.560ms           220  
+                    aten::_efficient_attention_backward         0.09%       4.551ms         0.39%      19.300ms      87.726us     339.028ms        13.37%     343.177ms       1.560ms           220  
+fmha_cutlassB_bf16_aligned_64x64_k64_sm80(PyTorchMem...         0.00%       0.000us         0.00%       0.000us       0.000us     331.938ms        13.09%     331.938ms       2.075ms           160  
+                                              aten::mul         1.18%      58.531ms         3.17%     157.737ms      22.279us     321.478ms        12.68%     321.478ms      45.406us          7080  
+void at::native::unrolled_elementwise_kernel<at::nat...         0.00%       0.000us         0.00%       0.000us       0.000us     208.244ms         8.21%     208.244ms      71.073us          2930  
+      autograd::engine::evaluate_function: MulBackward0         0.34%      17.093ms         2.91%     144.915ms      56.169us       0.000us         0.00%     184.532ms      71.524us          2580  
+autograd::engine::evaluate_function: ToCopyBackward0...         0.33%      16.621ms         1.70%      84.714ms      29.012us       0.000us         0.00%     178.786ms      61.228us          2920  
+                                           MulBackward0         0.12%       5.838ms         2.18%     108.676ms      42.122us       0.000us         0.00%     162.909ms      63.143us          2580  
+                                        ToCopyBackward0         0.10%       5.125ms         1.23%      61.069ms      20.914us       0.000us         0.00%     158.744ms      54.364us          2920  
+                     aten::scaled_dot_product_attention         0.06%       3.027ms         0.78%      38.777ms     176.259us       0.000us         0.00%     151.920ms     690.547us           220  
+                                              aten::add         0.44%      22.050ms         0.70%      34.928ms      15.663us     147.873ms         5.83%     147.873ms      66.311us          2230  
+void at::native::vectorized_elementwise_kernel<8, at...         0.00%       0.000us         0.00%       0.000us       0.000us     147.345ms         5.81%     147.345ms      36.292us          4060  
+          aten::_scaled_dot_product_efficient_attention         0.06%       2.767ms         0.21%      10.592ms      48.146us       0.000us         0.00%     144.364ms     656.198us           220  
+                     aten::_efficient_attention_forward         0.05%       2.442ms         0.13%       6.253ms      28.423us     144.364ms         5.69%     144.364ms     656.198us           220  
+fmha_cutlassF_bf16_aligned_64x64_rf_sm80(PyTorchMemE...         0.00%       0.000us         0.00%       0.000us       0.000us     140.719ms         5.55%     140.719ms     879.496us           160  
+void at::native::vectorized_elementwise_kernel<4, at...         0.00%       0.000us         0.00%       0.000us       0.000us     132.511ms         5.23%     132.511ms      45.226us          2930  
+void at::native::unrolled_elementwise_kernel<at::nat...         0.00%       0.000us         0.00%       0.000us       0.000us     126.993ms         5.01%     126.993ms     113.386us          1120  
+              nvjet_tst_128x208_64x5_2x1_v_bz_coopA_NNT         0.00%       0.000us         0.00%       0.000us       0.000us     119.804ms         4.73%     119.804ms     155.995us           768  
+sm80_xmma_gemm_f32f32_f32f32_f32_tn_n_tilesize128x32...         0.00%       0.000us         0.00%       0.000us       0.000us     119.764ms         4.72%     119.764ms      79.314us          1510  
+                                             aten::add_         0.65%      32.596ms         3.70%     184.318ms      20.594us     108.387ms         4.28%     108.387ms      12.110us          8950  
+sm80_xmma_gemm_f32f32_f32f32_f32_nn_n_tilesize64x64x...         0.00%       0.000us         0.00%       0.000us       0.000us      97.440ms         3.84%      97.440ms      56.324us          1730  
+void at::native::vectorized_elementwise_kernel<8, at...         0.00%       0.000us         0.00%       0.000us       0.000us      88.743ms         3.50%      88.743ms      16.373us          5420  
+                              Optimizer.step#AdamW.step         0.00%       0.000us         0.00%       0.000us       0.000us      84.696ms         3.34%      84.696ms       8.470ms            10  
+              nvjet_tst_192x208_64x4_2x1_v_bz_coopB_TNT         0.00%       0.000us         0.00%       0.000us       0.000us      82.035ms         3.24%      82.035ms     366.227us           224  
+void at::native::elementwise_kernel<128, 4, at::nati...         0.00%       0.000us         0.00%       0.000us       0.000us      72.285ms         2.85%      72.285ms      37.260us          1940  
+sm80_xmma_gemm_f32f32_f32f32_f32_nt_n_tilesize32x64x...         0.00%       0.000us         0.00%       0.000us       0.000us      69.518ms         2.74%      69.518ms      62.069us          1120  
+-------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+Self CPU time total: 4.980s
+Self CUDA time total: 2.535s

@@ -1,0 +1,35 @@
+{
+  "reference": "t1_recompute_only",
+  "rules": {
+    "share": 0.9,
+    "inner": 0.05,
+    "outer": 0.1,
+    "tail": 0.03,
+    "window": 50,
+    "start": 100
+  },
+  "runs": {
+    "noise_floor": {
+      "steps_compared": 600,
+      "checks": {
+        "same_order": true,
+        "finite": true,
+        "share_within_inner": 0.7744510978043913,
+        "max_rel_diff": 0.1484910045299352,
+        "tail_rel_diff": 0.030849333848655753
+      },
+      "verdict": "FAIL"
+    },
+    "t1_all": {
+      "steps_compared": 600,
+      "checks": {
+        "same_order": true,
+        "finite": true,
+        "share_within_inner": 0.5548902195608783,
+        "max_rel_diff": 0.3910305141504467,
+        "tail_rel_diff": 0.0211141171580459
+      },
+      "verdict": "FAIL"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "reference": "released",
+  "rules": {
+    "share": 0.9,
+    "inner": 0.05,
+    "outer": 0.1,
+    "tail": 0.03,
+    "window": 50,
+    "start": 100
+  },
+  "runs": {
+    "t1_recompute_only": {
+      "steps_compared": 600,
+      "checks": {
+        "same_order": true,
+        "finite": true,
+        "share_within_inner": 0.7744510978043913,
+        "max_rel_diff": 0.15403853321264724,
+        "tail_rel_diff": 0.020060283753828387
+      },
+      "verdict": "FAIL"
+    },
+    "t1_all": {
+      "steps_compared": 600,
+      "checks": {
+        "same_order": true,
+        "finite": true,
+        "share_within_inner": 0.7025948103792415,
+        "max_rel_diff": 0.40892012144309187,
+        "tail_rel_diff": 0.0006302782228155353
+      },
+      "verdict": "FAIL"
+    }
+  }
+}

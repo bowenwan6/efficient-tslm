@@ -1,0 +1,387 @@
+{
+ "run": "starter_p60",
+ "questions": 16177,
+ "stages": {
+  "1": {
+   "metric": "rougeL",
+   "questions": 1000,
+   "independent_groups": 676,
+   "normal": [
+    0.6938,
+    0.6797,
+    0.7077
+   ],
+   "controls": {
+    "signal_other": {
+     "score": 0.54,
+     "normal_minus_control": [
+      0.1538,
+      0.1361,
+      0.1714
+     ],
+     "answers_changed": [
+      0.557,
+      0.5246,
+      0.5886
+     ]
+    },
+    "signal_other_series": {
+     "score": 0.6927,
+     "normal_minus_control": [
+      0.0011,
+      -0.0022,
+      0.0049
+     ],
+     "answers_changed": [
+      0.075,
+      0.0586,
+      0.0918
+     ]
+    },
+    "question_only": {
+     "score": 0.5833,
+     "normal_minus_control": [
+      0.1106,
+      0.0944,
+      0.127
+     ],
+     "answers_changed": [
+      0.594,
+      0.564,
+      0.6238
+     ]
+    }
+   }
+  },
+  "2": {
+   "metric": "accuracy",
+   "questions": 10493,
+   "independent_groups": 1242,
+   "normal": [
+    0.7555,
+    0.7423,
+    0.7682
+   ],
+   "controls": {
+    "signal_other": {
+     "score": 0.5354,
+     "normal_minus_control": [
+      0.2201,
+      0.204,
+      0.2358
+     ],
+     "answers_changed": [
+      0.379,
+      0.3677,
+      0.3906
+     ],
+     "donor_has_other_answer": 0.468
+    },
+    "signal_other_series": {
+     "score": 0.7536,
+     "normal_minus_control": [
+      0.0018,
+      0.0,
+      0.0037
+     ],
+     "answers_changed": [
+      0.0077,
+      0.0058,
+      0.0098
+     ],
+     "donor_has_other_answer": 0.468
+    },
+    "question_only": {
+     "score": 0.6394,
+     "normal_minus_control": [
+      0.1161,
+      0.1004,
+      0.1316
+     ],
+     "answers_changed": [
+      0.2774,
+      0.2659,
+      0.2893
+     ]
+    }
+   }
+  },
+  "3": {
+   "metric": "accuracy",
+   "questions": 3684,
+   "independent_groups": 15,
+   "normal": [
+    0.3396,
+    0.1349,
+    0.5584
+   ],
+   "controls": {
+    "signal_other": {
+     "score": 0.2915,
+     "normal_minus_control": [
+      0.048,
+      -0.1243,
+      0.2268
+     ],
+     "answers_changed": [
+      0.6325,
+      0.5966,
+      0.674
+     ],
+     "donor_has_other_answer": 0.7003
+    },
+    "signal_other_series": {
+     "score": 0.3385,
+     "normal_minus_control": [
+      0.0011,
+      0.0,
+      0.003
+     ],
+     "answers_changed": [
+      0.0041,
+      0.0005,
+      0.0089
+     ],
+     "donor_has_other_answer": 0.7003
+    },
+    "question_only": {
+     "score": 0.3265,
+     "normal_minus_control": [
+      0.013,
+      -0.1717,
+      0.1897
+     ],
+     "answers_changed": [
+      0.5565,
+      0.5038,
+      0.6307
+     ]
+    }
+   }
+  },
+  "4": {
+   "metric": "rougeL",
+   "questions": 1000,
+   "independent_groups": 15,
+   "normal": [
+    0.6034,
+    0.5624,
+    0.6451
+   ],
+   "controls": {
+    "signal_other": {
+     "score": 0.586,
+     "normal_minus_control": [
+      0.0174,
+      -0.0014,
+      0.0389
+     ],
+     "answers_changed": [
+      0.199,
+      0.163,
+      0.2357
+     ]
+    },
+    "signal_other_series": {
+     "score": 0.6017,
+     "normal_minus_control": [
+      0.0017,
+      -0.0025,
+      0.0068
+     ],
+     "answers_changed": [
+      0.087,
+      0.0611,
+      0.1169
+     ]
+    },
+    "question_only": {
+     "score": 0.5674,
+     "normal_minus_control": [
+      0.036,
+      0.0145,
+      0.0603
+     ],
+     "answers_changed": [
+      0.386,
+      0.3364,
+      0.4383
+     ]
+    }
+   }
+  }
+ },
+ "question_types": {
+  "2 faulty components": {
+   "questions": 1230,
+   "most_frequent_option": 0.2984,
+   "normal": 0.7276,
+   "controls": {
+    "signal_other": {
+     "score": 0.1301,
+     "answers_changed": 0.8333
+    },
+    "signal_other_series": {
+     "score": 0.7285,
+     "answers_changed": 0.0008
+    },
+    "question_only": {
+     "score": 0.2984,
+     "answers_changed": 0.6772
+    }
+   }
+  },
+  "2 health of HPC": {
+   "questions": 1553,
+   "most_frequent_option": 0.7405,
+   "normal": 0.792,
+   "controls": {
+    "signal_other": {
+     "score": 0.6536,
+     "answers_changed": 0.3162
+    },
+    "signal_other_series": {
+     "score": 0.7862,
+     "answers_changed": 0.0097
+    },
+    "question_only": {
+     "score": 0.7405,
+     "answers_changed": 0.2009
+    }
+   }
+  },
+  "2 health of HPT": {
+   "questions": 1553,
+   "most_frequent_option": 0.6394,
+   "normal": 0.7778,
+   "controls": {
+    "signal_other": {
+     "score": 0.4958,
+     "answers_changed": 0.4997
+    },
+    "signal_other_series": {
+     "score": 0.7733,
+     "answers_changed": 0.0058
+    },
+    "question_only": {
+     "score": 0.6394,
+     "answers_changed": 0.4308
+    }
+   }
+  },
+  "2 health of LPC": {
+   "questions": 1553,
+   "most_frequent_option": 0.754,
+   "normal": 0.8017,
+   "controls": {
+    "signal_other": {
+     "score": 0.6516,
+     "answers_changed": 0.3136
+    },
+    "signal_other_series": {
+     "score": 0.8004,
+     "answers_changed": 0.0129
+    },
+    "question_only": {
+     "score": 0.754,
+     "answers_changed": 0.1854
+    }
+   }
+  },
+  "2 health of LPT": {
+   "questions": 1553,
+   "most_frequent_option": 0.7238,
+   "normal": 0.83,
+   "controls": {
+    "signal_other": {
+     "score": 0.5873,
+     "answers_changed": 0.4269
+    },
+    "signal_other_series": {
+     "score": 0.8307,
+     "answers_changed": 0.0084
+    },
+    "question_only": {
+     "score": 0.7238,
+     "answers_changed": 0.3136
+    }
+   }
+  },
+  "2 health of fan": {
+   "questions": 1553,
+   "most_frequent_option": 0.7682,
+   "normal": 0.8725,
+   "controls": {
+    "signal_other": {
+     "score": 0.6677,
+     "answers_changed": 0.3078
+    },
+    "signal_other_series": {
+     "score": 0.868,
+     "answers_changed": 0.0084
+    },
+    "question_only": {
+     "score": 0.7682,
+     "answers_changed": 0.1893
+    }
+   }
+  },
+  "2 health state": {
+   "questions": 1498,
+   "most_frequent_option": 0.4746,
+   "normal": 0.4706,
+   "controls": {
+    "signal_other": {
+     "score": 0.4753,
+     "answers_changed": 0.0381
+    },
+    "signal_other_series": {
+     "score": 0.4733,
+     "answers_changed": 0.0067
+    },
+    "question_only": {
+     "score": 0.4746,
+     "answers_changed": 0.0187
+    }
+   }
+  },
+  "3 condition": {
+   "questions": 1842,
+   "most_frequent_option": 0.3464,
+   "normal": 0.3556,
+   "controls": {
+    "signal_other": {
+     "score": 0.3312,
+     "answers_changed": 0.5776
+    },
+    "signal_other_series": {
+     "score": 0.3534,
+     "answers_changed": 0.0038
+    },
+    "question_only": {
+     "score": 0.3067,
+     "answers_changed": 0.4864
+    }
+   }
+  },
+  "3 failure probability": {
+   "questions": 1842,
+   "most_frequent_option": 0.3469,
+   "normal": 0.3236,
+   "controls": {
+    "signal_other": {
+     "score": 0.2519,
+     "answers_changed": 0.6873
+    },
+    "signal_other_series": {
+     "score": 0.3236,
+     "answers_changed": 0.0043
+    },
+    "question_only": {
+     "score": 0.3464,
+     "answers_changed": 0.6265
+    }
+   }
+  }
+ }
+}

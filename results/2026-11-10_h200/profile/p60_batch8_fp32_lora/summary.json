@@ -1,0 +1,24 @@
+{
+  "data_wait_minutes": 0.01,
+  "minutes": 2.0,
+  "order_hash": "2a7c12c973d806621006570536216e71c3e709ab",
+  "peak_reserved_gib": 33.76,
+  "profile": {
+    "cpu_ms_per_step_by_phase": {
+      "assemble_inputs": 0.0,
+      "backward": 0.0,
+      "fetch": 3.61,
+      "forward": 175.99,
+      "llm_forward": 0.0,
+      "loss": 0.0,
+      "optimizer": 0.0
+    },
+    "gpu_busy_share": 1.094,
+    "gpu_kernel_ms_per_step": 669.74,
+    "steps": 10,
+    "wall_ms_per_step": 612.0
+  },
+  "samples": 1600,
+  "schedule_steps": 14402,
+  "steps": 200
+}

@@ -1,0 +1,32 @@
+{
+ "wall_ms_per_step_with_profiler": 612.0,
+ "steps": 10,
+ "window_ms_per_step": 356.33,
+ "gpu_busy_ms_per_step": 253.51,
+ "gpu_busy_share": 0.711,
+ "kernels_per_step": 6527,
+ "cpu_ms_per_step": {
+  "fetch": 3.61,
+  "forward": 175.99,
+  "assemble_inputs": 64.86,
+  "llm_forward": 52.52,
+  "loss": 56.23,
+  "backward": 161.45,
+  "optimizer": 14.65
+ },
+ "gpu_span_ms_per_step": {
+  "assemble_inputs": 42.43,
+  "llm_forward": 107.13,
+  "loss": 1.58,
+  "backward": 0.09,
+  "optimizer": 3.04
+ },
+ "kernel_time_share": {
+  "matmul": 0.347,
+  "copy_cast": 0.288,
+  "attention": 0.191,
+  "elementwise": 0.152,
+  "reduce_norm_softmax": 0.016,
+  "other": 0.006
+ }
+}
