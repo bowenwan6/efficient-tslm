@@ -8,6 +8,8 @@ Writes
     <results>/figures/memory_10cycle_{light,dark}.png    peak memory on a 10-cycle input, one change at a time
     <results>/figures/memory_vs_tokens_{light,dark}.png  peak memory against tokens per input
     <results>/figures/accuracy_effects_{light,dark}.png  paired accuracy differences with 95% intervals
+    <signal-results>/figures/token_change_{light,dark}.png  how much the tokens depend on the input, over training
+    <signal-results>/figures/series_swap_{light,dark}.png   score lost when only the series is replaced
 
 Memory values come from the memory_sweep CSVs in <results>/memory; when a run and an input were
 measured more than once, the latest CSV wins. Accuracy differences are paired over the same test
@@ -397,6 +399,110 @@ def fig_accuracy_effects(effects: dict, theme: Theme, out: Path) -> None:
     _save(fig, out)
 
 
+# --------------------------------------------------------------------------- signal use
+
+ARMS = (  # run folder, label, uses the statistics text, encoder-only warm-up
+    ("x0_text_window", "default prompt", True, False),
+    ("x1_notext_raw", "no statistics text", False, False),
+    ("x2_text_window_warm", "default + warm-up", True, True),
+    ("x3_notext_raw_warm", "no text + warm-up", False, True),
+)
+EPOCH_RUNS = (
+    ("y0_text_window_1ep", "default prompt", True),
+    ("y1_notext_raw_1ep", "no statistics text", False),
+)
+
+
+def _token_change(train: Path, run: str) -> tuple[np.ndarray, np.ndarray]:
+    log = pd.read_csv(train / run / "train_log.csv")
+    return log["step"].to_numpy(), log["token_change"].to_numpy()
+
+
+def fig_token_change(results: Path, theme: Theme, out: Path) -> None:
+    """How much the time-series tokens change with the input, over training."""
+    fig = _figure(4.1, theme)
+    fw, fh = fig.get_size_inches()
+    panels = (
+        ("5,000 steps, four recipes", [(r, lab, text, warm) for r, lab, text, warm in ARMS], 5000,
+         {"x0_text_window": -0.03, "x3_notext_raw_warm": 0.05}),
+        ("One epoch (10,768 steps)", [(r, lab, text, False) for r, lab, text in EPOCH_RUNS], 10768, {}),
+    )
+    for pi, (title, runs, last, nudge) in enumerate(panels):
+        left = 0.62 + pi * 4.33
+        ax = _axes(fig, theme, left=left, bottom=0.62, width=2.25, top=1.3)
+        ax.set_xlim(0, last)
+        ax.set_ylim(0, 0.9)
+        ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8])
+        ax.set_xticks([0, last // 2, last], ["0", f"{last // 2:,}", f"{last:,}"])
+        ax.grid(axis="y", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.axhline(0.10, color=theme.ink2, lw=PX, ls=(0, (1.5, 2.5)), zorder=1.5)
+        ax.set_xlabel("optimizer step", color=theme.ink2, fontsize=8.5, labelpad=5)
+        if pi == 0:
+            ax.set_ylabel("token change when the series is replaced", color=theme.ink2, fontsize=8.5, labelpad=8)
+        fig.text(left / fw, 1 - 1.02 / fh, title, ha="left", va="bottom", fontsize=9.5,
+                 fontweight="bold", color=theme.ink)
+        for run, label, text, warm in runs:
+            steps, value = _token_change(results / "train", run)
+            color = theme.neutral if text else theme.accent
+            ax.plot(steps, value, color=color, lw=2 * PX, ls=(0, (5, 2.5)) if warm else "-",
+                    solid_capstyle="round", zorder=3)
+            ax.text(last * 1.03, value[-1] + nudge.get(run, 0.0), f"{label}  {value[-1]:.2f}", ha="left",
+                    va="center", fontsize=8.5, color=theme.ink if not text else theme.ink2, clip_on=False)
+    _title(fig, theme, "How much the time-series tokens depend on the input, during training",
+           "Mean relative change of a time-series token when its series is replaced by another sample's "
+           "(32 fixed training samples).\nA fresh encoder gives about 0.5; below the dotted line (0.10) it counts "
+           "as collapsed. Dashed: encoder and projector trained alone for 1,500 steps first.")
+    _save(fig, out)
+
+
+def fig_series_swap(starter: Path, results: Path, theme: Theme, out: Path) -> None:
+    """Score lost when only the series is replaced by another record's, per model."""
+    rows = (
+        ("Default prompt, all stages, 1 epoch", starter / "analysis" / "signal_report_starter_p60.json", "signal_other_series"),
+        ("Default prompt, stages 1-2, 1 epoch", results / "analysis" / "signal_report_y0_text_window_1ep.json", "swap_series"),
+        ("No statistics text, stages 1-2, 1 epoch", results / "analysis" / "signal_report_y1_notext_raw_1ep.json", "swap_series"),
+    )
+    reports = [(label, json.loads(path.read_text()), control) for label, path, control in rows]
+    fig = _figure(3.2, theme)
+    fw, fh = fig.get_size_inches()
+    panels = (("1", "Stage 1, ROUGE-L"), ("2", "Stage 2, accuracy"))
+    left0, panel, column, gap = 2.75, 1.55, 1.25, 0.25
+    for pi, (stage, title) in enumerate(panels):
+        left = left0 + pi * (panel + column + gap)
+        ax = _axes(fig, theme, left=left, bottom=0.62, width=panel, top=1.3)
+        ax.set_xlim(-4, 16)
+        ax.set_ylim(len(reports) - 0.5, -0.6)
+        ax.spines["left"].set_visible(False)
+        ax.set_xticks([0, 5, 10, 15], ["0", "+5", "+10", "+15"])
+        ax.grid(axis="x", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.axvline(0, color=theme.ink2, lw=PX, zorder=1.5)
+        ax.set_yticks(range(len(reports)))
+        if pi == 0:
+            ax.set_yticklabels([label for label, _, _ in reports])
+            ax.tick_params(axis="y", labelsize=9.2, labelcolor=theme.ink, pad=10)
+        else:
+            ax.set_yticklabels([])
+        ax.set_xlabel("points lost", color=theme.ink2, fontsize=8.5, labelpad=5)
+        fig.text(left / fw, 1 - 1.02 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold",
+                 color=theme.ink)
+        side = blended_transform_factory(ax.transAxes, ax.transData)
+        for i, (_, report, control) in enumerate(reports):
+            mean, lo, hi = (100 * v for v in report["stages"][stage]["controls"][control]["normal_minus_control"])
+            clear = lo > 0 or hi < 0
+            color = theme.accent if clear else theme.neutral
+            ax.plot([lo, hi], [i, i], color=color, lw=2 * PX, solid_capstyle="round", zorder=3)
+            ax.plot([mean], [i], ls="none", marker="o", ms=10 * PX, mfc=color if clear else theme.surface,
+                    mec=color, mew=2 * PX, zorder=4)
+            ax.text(1.06, i, f"{_signed(mean)}  [{_signed(lo)}, {_signed(hi)}]", transform=side, ha="left",
+                    va="center", fontsize=8.5, color=theme.ink if clear else theme.ink2)
+    _title(fig, theme, "Does the answer change when only the series is replaced?",
+           "Score with the question's own series minus the score with another record's series (same statistics "
+           "text where there is one).\n95% intervals resample windows. Filled: the interval excludes zero.")
+    _save(fig, out)
+
+
 # --------------------------------------------------------------------------- pipeline
 
 
@@ -492,6 +598,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results/2026-11-08_h200")
     ap.add_argument("--assets", default="assets")
+    ap.add_argument("--starter-results", default="results/2026-11-10_h200")
+    ap.add_argument("--signal-results", default="results/2026-11-11_h200")
     args = ap.parse_args()
     results, assets = ROOT / args.results, ROOT / args.assets
     _style()
@@ -509,6 +617,10 @@ def main() -> None:
         fig_memory_10cycle(mem, gpu_gib, theme, results / "figures" / f"memory_10cycle_{theme.name}.png")
         fig_memory_vs_tokens(mem, gpu_gib, theme, results / "figures" / f"memory_vs_tokens_{theme.name}.png")
         fig_accuracy_effects(effects, theme, results / "figures" / f"accuracy_effects_{theme.name}.png")
+        signal, starter = ROOT / args.signal_results, ROOT / args.starter_results
+        if (signal / "train").is_dir():
+            fig_token_change(signal, theme, signal / "figures" / f"token_change_{theme.name}.png")
+            fig_series_swap(starter, signal, theme, signal / "figures" / f"series_swap_{theme.name}.png")
 
 
 if __name__ == "__main__":
