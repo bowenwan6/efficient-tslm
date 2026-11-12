@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import os
 import platform
@@ -77,6 +78,16 @@ def append_csv(path: str | Path, row: dict[str, Any]) -> None:
         if new_file:
             writer.writeheader()
         writer.writerow(row)
+
+
+def read_jsonl(path: str | Path) -> list[dict]:
+    """Rows of a .jsonl file; ``path`` may be the plain file or its gzip (``.jsonl.gz``), whichever exists."""
+    path = Path(path)
+    if not path.exists() and Path(f"{path}.gz").exists():
+        path = Path(f"{path}.gz")
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt") as f:
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def write_json(path: str | Path, obj: Any) -> None:

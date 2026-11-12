@@ -24,7 +24,7 @@ import torch
 
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import dataset_from_config, read_split_pairs
-from efficient_tslm.eval.select import choose_test_pairs
+from efficient_tslm.eval.select import choose_test_pairs, positions_of_records
 from efficient_tslm.models import build_model
 from efficient_tslm.utils import default_device, env_info
 
@@ -80,17 +80,13 @@ def main() -> None:
     asked = choose_test_pairs(read_split_pairs(data["root"], split, "test"),
                               int(metrics["per_stage"]["close"]), int(metrics["per_stage"]["open"]),
                               stages=metrics.get("stages"))
-    # evaluate.py writes the closed questions first, then the open ones. Files written before the
-    # ``index`` field existed are identified by line number, as scripts/compare_runs.py reads them.
-    written = [i for kind in ("close", "open") for i, p in enumerate(asked) if p.attribute == kind]
-    for line, r in enumerate(records):
-        r["position"] = r["index"] if "index" in r else written[line] if line < len(written) else -1
-        r.setdefault("index", line)
-    if len(asked) != len(records) or any(
-        (asked[r["position"]].row, asked[r["position"]].stage, asked[r["position"]].answer.strip())
-        != (r["row"], r["stage"], r["reference"]) for r in records
-    ):
-        raise SystemExit("the predictions file does not match the evaluation order of this split")
+    try:
+        positions = positions_of_records(records, asked)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    for line, (r, pos) in enumerate(zip(records, positions)):
+        r["position"] = pos
+        r.setdefault("index", line)  # files without ``index`` are identified by line, as compare_runs.py reads them
     rng = random.Random(0)
     closed = [r for r in records if r["attribute"] == "close"]
     open_ = [r for r in records if r["attribute"] == "open"]

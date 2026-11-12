@@ -8,7 +8,7 @@ Closed questions (stages 2-3): accuracy and macro-F1. Open questions (stages 1, 
 ROUGE-L. Writes predictions.jsonl and metrics.json next to the checkpoint (or under --out).
 Each prediction line also carries its own score (``correct`` or ``rougeL``), so two runs can be
 compared question by question (scripts/compare_runs.py). ``index`` is the question's position in
-the evaluation order and identifies it across runs.
+the evaluation order and identifies it across runs; ``ids`` are the windows it reads.
 
 Closed and open questions can be sampled separately, e.g. every closed question and 1,000 open
 ones per stage: ``--closed-per-stage 0 --open-per-stage 1000``.
@@ -23,8 +23,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
-from collections import defaultdict
 from pathlib import Path
 
 import torch
@@ -34,26 +32,9 @@ from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import STAGES, dataset_from_config, read_split_pairs
 from efficient_tslm.eval import closed_metrics, open_metrics
 from efficient_tslm.eval.metrics import parse_options
-from efficient_tslm.eval.select import choose_test_pairs
+from efficient_tslm.eval.select import choose_test_pairs, donor_indices
 from efficient_tslm.models import build_model
 from efficient_tslm.utils import default_device, env_info, write_json
-
-
-def donor_indices(chosen: list, seed: int = 0) -> list[int]:
-    """For each question, the index of a question of the same stage from a different jsonl line."""
-    rng = random.Random(seed)
-    donors = list(range(len(chosen)))
-    first_by_stage: dict[int, dict[int, int]] = defaultdict(dict)
-    for i, p in enumerate(chosen):
-        first_by_stage[p.stage].setdefault(p.row, i)
-    for stage, first in first_by_stage.items():
-        rows = list(first)
-        rng.shuffle(rows)
-        following = {row: rows[(k + 1) % len(rows)] for k, row in enumerate(rows)}
-        for i, p in enumerate(chosen):
-            if p.stage == stage:
-                donors[i] = first[following[p.row]]
-    return donors
 
 
 def main() -> None:
@@ -117,7 +98,7 @@ def main() -> None:
                 preds = model.generate_left_padded(batch, max_new_tokens=max_new)
             for i, s, pred in zip(ids, batch, preds):
                 pred = pred.strip()
-                record = {"index": i, "row": s["row"], "stage": s["stage"], "attribute": s["attribute"],
+                record = {"index": i, "ids": list(chosen[i].ids), "row": s["row"], "stage": s["stage"], "attribute": s["attribute"],
                           "reference": s["reference"], "prediction": pred}
                 if attribute == "close":
                     record["correct"] = parse_options(pred) == parse_options(s["reference"])

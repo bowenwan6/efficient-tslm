@@ -34,6 +34,7 @@ from torch.utils.data import DataLoader
 
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import collate, dataset_from_config, read_split_pairs
+from efficient_tslm.eval.probe import token_change
 from efficient_tslm.models import build_model
 from efficient_tslm.profiling.trace import summarize_trace
 from efficient_tslm.train import linear_warmup_decay
@@ -73,18 +74,6 @@ def probe_series(dataset, count: int, seed: int = 1234) -> torch.Tensor | None:
     rng = random.Random(seed)
     idx = rng.sample(range(len(dataset)), min(count, len(dataset)))
     return torch.stack([dataset[i]["time_series"] for i in idx])
-
-
-@torch.no_grad()
-def token_change(model, series: torch.Tensor) -> float:
-    """How much the time-series tokens change when a channel's series is replaced by the same
-    channel of another sample: mean over channels and positions of |t - t'| / |t|. About 0.5 for
-    a freshly initialised encoder; near 0 when the encoder ignores its input."""
-    n, c, length = series.shape
-    tokens = model.projector(model.encoder(series.reshape(n * c, length).to(model.device))).float()
-    tokens = tokens.reshape(n, c, *tokens.shape[1:])
-    diff = (tokens - tokens.roll(1, 0)).norm(dim=-1) / tokens.norm(dim=-1).clamp_min(1e-12)
-    return float(diff.mean())
 
 
 def _table(events, keys: tuple[str, ...], rows: int = 40) -> str:

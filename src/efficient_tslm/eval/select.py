@@ -29,3 +29,37 @@ def choose_test_pairs(
         n = closed_per_stage if group[0].attribute == "close" else open_per_stage
         chosen += group if not n or len(group) <= n else rng.sample(group, n)
     return chosen
+
+
+def positions_of_records(records: list[dict], asked: list) -> list[int]:
+    """Position in ``asked`` of each prediction record, checked against the record's own fields.
+
+    Records carry ``index`` since it was introduced; older files are in the order evaluate.py
+    writes them, closed questions first and open ones after.
+    """
+    written = [i for kind in ("close", "open") for i, p in enumerate(asked) if p.attribute == kind]
+    if len(records) != len(asked):
+        raise ValueError(f"{len(records)} records for {len(asked)} questions: not the same evaluation")
+    positions = [int(r["index"]) if "index" in r else written[line] for line, r in enumerate(records)]
+    for pos, r in zip(positions, records):
+        p = asked[pos]
+        if (p.row, p.stage, p.answer.strip()) != (r["row"], r["stage"], r["reference"]):
+            raise ValueError("the predictions do not match the evaluation order of this split")
+    return positions
+
+
+def donor_indices(chosen: list, seed: int = 0) -> list[int]:
+    """For each question, the index of a question of the same stage from a different jsonl line."""
+    rng = random.Random(seed)
+    donors = list(range(len(chosen)))
+    first_by_stage: dict[int, dict[int, int]] = defaultdict(dict)
+    for i, p in enumerate(chosen):
+        first_by_stage[p.stage].setdefault(p.row, i)
+    for stage, first in first_by_stage.items():
+        rows = list(first)
+        rng.shuffle(rows)
+        following = {row: rows[(k + 1) % len(rows)] for k, row in enumerate(rows)}
+        for i, p in enumerate(chosen):
+            if p.stage == stage:
+                donors[i] = first[following[p.row]]
+    return donors

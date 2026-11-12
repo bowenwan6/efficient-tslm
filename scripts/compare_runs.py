@@ -39,6 +39,8 @@ from pathlib import Path
 
 import numpy as np
 
+from efficient_tslm.utils import read_jsonl
+
 CURVE_SHARE, CURVE_INNER, CURVE_OUTER, CURVE_TAIL = 0.90, 0.05, 0.10, 0.03
 ACC_POINT, ACC_CI = 0.01, 0.02
 ROUGE_POINT, ROUGE_CI = 0.01, 0.02
@@ -98,9 +100,7 @@ def compare_curves(ref: Path, runs: list[Path], window: int, start: int) -> dict
 
 def _read_predictions(path: Path) -> dict[int, dict]:
     """Records by question index (their line number when the file has no ``index`` field)."""
-    if path.is_dir():
-        path = path / "predictions.jsonl"
-    rows = [json.loads(line) for line in path.open()]
+    rows = read_jsonl(path / "predictions.jsonl" if path.is_dir() else path)
     out = {int(r.get("index", line)): r for line, r in enumerate(rows)}
     if len(out) != len(rows):
         raise SystemExit(f"{path}: duplicate question index")
@@ -157,7 +157,7 @@ def compare_agreement(ref: Path, other: Path) -> dict:
     from efficient_tslm.eval.metrics import parse_options
 
     a = _read_predictions(ref)
-    b = {int(r["index"]): r for r in map(json.loads, other.open())}
+    b = {int(r["index"]): r for r in read_jsonl(other)}
     keys = [k for k in b if k in a and _same_question(a[k], b[k])]
     missing = [k for k in b if k not in keys]
     empty = sum(not str(b[k].get("prediction", "")).strip() for k in keys)
