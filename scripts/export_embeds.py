@@ -23,7 +23,7 @@ from pathlib import Path
 import torch
 
 from efficient_tslm.config import load_config
-from efficient_tslm.data.enginemt import EngineMTQADataset, read_split_pairs
+from efficient_tslm.data.enginemt import dataset_from_config, read_split_pairs
 from efficient_tslm.eval.select import choose_test_pairs
 from efficient_tslm.models import build_model
 from efficient_tslm.utils import default_device, env_info
@@ -78,7 +78,8 @@ def main() -> None:
     metrics = json.loads((Path(args.predictions).parent / "metrics.json").read_text())
     split = json.loads(Path(data["split"]).read_text())
     asked = choose_test_pairs(read_split_pairs(data["root"], split, "test"),
-                              int(metrics["per_stage"]["close"]), int(metrics["per_stage"]["open"]))
+                              int(metrics["per_stage"]["close"]), int(metrics["per_stage"]["open"]),
+                              stages=metrics.get("stages"))
     # evaluate.py writes the closed questions first, then the open ones. Files written before the
     # ``index`` field existed are identified by line number, as scripts/compare_runs.py reads them.
     written = [i for kind in ("close", "open") for i, p in enumerate(asked) if p.attribute == kind]
@@ -95,11 +96,7 @@ def main() -> None:
     open_ = [r for r in records if r["attribute"] == "open"]
     chosen = rng.sample(closed, min(args.closed, len(closed))) + rng.sample(open_, min(args.open, len(open_)))
     pairs = [asked[r["position"]] for r in chosen]
-    use_signal = bool(data.get("use_signal", True))
-    ds = EngineMTQADataset(
-        pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,
-        use_signal=use_signal, denoise=data.get("denoise"), eos_token="",
-    )
+    ds = dataset_from_config(pairs, data)
 
     cuda = torch.cuda.is_available()
     timers = {"encoder": ModuleTimer(model.encoder), "projector": ModuleTimer(model.projector)} if cuda else {}

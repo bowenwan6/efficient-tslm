@@ -31,7 +31,7 @@ import torch
 from rouge_score import rouge_scorer
 
 from efficient_tslm.config import load_config
-from efficient_tslm.data.enginemt import STAGES, EngineMTQADataset, read_split_pairs
+from efficient_tslm.data.enginemt import STAGES, dataset_from_config, read_split_pairs
 from efficient_tslm.eval import closed_metrics, open_metrics
 from efficient_tslm.eval.metrics import parse_options
 from efficient_tslm.eval.select import choose_test_pairs
@@ -89,13 +89,10 @@ def main() -> None:
 
     split = json.loads(Path(data["split"]).read_text())
     pairs = read_split_pairs(data["root"], split, "test")
-    chosen = choose_test_pairs(pairs, per_stage["close"], per_stage["open"])
+    chosen = choose_test_pairs(pairs, per_stage["close"], per_stage["open"], stages=data.get("stages"))
 
     use_signal = bool(data.get("use_signal", True))
-    ds = EngineMTQADataset(
-        chosen, Path(data["root"]) / "time_series_data.h5" if use_signal else None,
-        use_signal=use_signal, denoise=data.get("denoise"), eos_token="",
-    )
+    ds = dataset_from_config(chosen, data)
     scorer = rouge_scorer.RougeScorer(["rougeL"], use_stemmer=False)
     donors = donor_indices(chosen) if args.signal_from != "own" and use_signal else None
 
@@ -140,7 +137,7 @@ def main() -> None:
         for r in records:
             f.write(json.dumps(r) + "\n")
     write_json(out / "metrics.json", {"metrics": metrics, "checkpoint": args.checkpoint,
-                                      "per_stage": per_stage, "signal_from": args.signal_from,
+                                      "per_stage": per_stage, "stages": data.get("stages"), "signal_from": args.signal_from,
                                       "env": env_info()})
     print(json.dumps(metrics, indent=2))
 

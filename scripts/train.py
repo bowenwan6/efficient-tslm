@@ -8,7 +8,9 @@ Writes runs/<time>_<name>/ with train_log.csv, checkpoint.pt (encoder, projector
 the resolved config. ``train.max_minutes`` stops cleanly at a time budget.
 
 Every log row carries ``order_hash``, a hash of all sample ids seen so far: two runs that log
-the same hash at a step have trained on the same samples in the same order up to that step.
+the same hash at a step have trained on the same samples in the same order up to that step, and ``token_change`` (see token_change()),
+which falls towards 0 if the encoder stops passing information about its input.
+``train.lora_frozen_steps: N`` trains the encoder and projector alone for the first N steps.
 ``train.profile: {start: 100, steps: 10}`` records those optimizer steps with torch.profiler
 into runs/<run>/profile/ (trace, operator tables and a time summary).
 """
@@ -31,7 +33,7 @@ from torch.profiler import ProfilerActivity, profile, record_function
 from torch.utils.data import DataLoader
 
 from efficient_tslm.config import load_config
-from efficient_tslm.data.enginemt import EngineMTQADataset, collate, read_split_pairs
+from efficient_tslm.data.enginemt import collate, dataset_from_config, read_split_pairs
 from efficient_tslm.models import build_model
 from efficient_tslm.profiling.trace import summarize_trace
 from efficient_tslm.train import linear_warmup_decay
@@ -62,6 +64,27 @@ def sample_id(sample: dict) -> str:
     """Stable id of one question: jsonl line, stage and a checksum of the question and its answer."""
     text = sample["post_prompt"] + "\n" + sample["reference"]
     return f"{sample['row']}/{sample['stage']}/{zlib.crc32(text.encode()):08x}"
+
+
+def probe_series(dataset, count: int, seed: int = 1234) -> torch.Tensor | None:
+    """Series of ``count`` fixed training samples, [count, channels, steps], for token_change()."""
+    if count <= 0 or not dataset.use_signal:
+        return None
+    rng = random.Random(seed)
+    idx = rng.sample(range(len(dataset)), min(count, len(dataset)))
+    return torch.stack([dataset[i]["time_series"] for i in idx])
+
+
+@torch.no_grad()
+def token_change(model, series: torch.Tensor) -> float:
+    """How much the time-series tokens change when a channel's series is replaced by the same
+    channel of another sample: mean over channels and positions of |t - t'| / |t|. About 0.5 for
+    a freshly initialised encoder; near 0 when the encoder ignores its input."""
+    n, c, length = series.shape
+    tokens = model.projector(model.encoder(series.reshape(n * c, length).to(model.device))).float()
+    tokens = tokens.reshape(n, c, *tokens.shape[1:])
+    diff = (tokens - tokens.roll(1, 0)).norm(dim=-1) / tokens.norm(dim=-1).clamp_min(1e-12)
+    return float(diff.mean())
 
 
 def _table(events, keys: tuple[str, ...], rows: int = 40) -> str:
@@ -107,14 +130,7 @@ def main() -> None:
 
     model = build_model(cfg["model"], device)
     pairs = load_train_pairs(data, seed)
-    use_signal = bool(data.get("use_signal", True))
-    dataset = EngineMTQADataset(
-        pairs,
-        Path(data["root"]) / "time_series_data.h5" if use_signal else None,
-        use_signal=use_signal,
-        denoise=data.get("denoise"),
-        eos_token=model.get_eos_token(),
-    )
+    dataset = dataset_from_config(pairs, data, eos_token=model.get_eos_token())
     workers = int(tr.get("num_workers", 4))
     loader = DataLoader(
         dataset, batch_size=int(tr["batch_size"]), shuffle=True, num_workers=workers,
@@ -133,6 +149,14 @@ def main() -> None:
         weight_decay=float(tr.get("weight_decay", 1e-2)),
     )
     params = [p for g in groups for p in g["params"]]
+    # train.lora_frozen_steps: train the encoder and projector alone first (LLM frozen, LoRA not
+    # updated), as OpenTSLM's first curriculum stages do, then switch LoRA on
+    lora_params = [p for g in groups if g.get("name") == "lora" for p in g["params"]]
+    lora_frozen_steps = int(tr.get("lora_frozen_steps", 0))
+    if lora_frozen_steps and lora_params:
+        for p in lora_params:
+            p.requires_grad_(False)
+    probe = probe_series(dataset, int(tr.get("probe_samples", 32)))
     optimizer = torch.optim.AdamW(groups)
     scheduler = linear_warmup_decay(optimizer, schedule_steps, float(tr.get("warmup_frac", 0.03)))
     print(f"{len(pairs)} training pairs, {total_steps} optimizer steps (schedule {schedule_steps}), "
@@ -174,6 +198,10 @@ def main() -> None:
                 scheduler.step()
                 optimizer.zero_grad(set_to_none=True)
             step += 1
+            if lora_frozen_steps and step == lora_frozen_steps:
+                for p in lora_params:
+                    p.requires_grad_(True)
+                print(f"step {step}: LoRA switched on", flush=True)
             if prof_steps and step == prof_start:
                 activities = [ProfilerActivity.CPU]
                 if torch.cuda.is_available():
@@ -198,6 +226,8 @@ def main() -> None:
                     "data_wait_s": round(data_wait, 1),
                     "peak_reserved_gib": round(torch.cuda.max_memory_reserved() / GIB, 2) if torch.cuda.is_available() else -1,
                     "order_hash": order.hexdigest()[:12],
+                    "token_change": round(token_change(model, probe), 5) if probe is not None else "",
+                    "lora_training": bool(lora_params) and (not lora_frozen_steps or step >= lora_frozen_steps),
                 }
                 append_csv(run_dir / "train_log.csv", row)
                 print(row, flush=True)
