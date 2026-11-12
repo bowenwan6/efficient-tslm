@@ -1,0 +1,14 @@
+# No per-channel mean/std text and no per-window z-scoring: EngineMT-QA's signals are already
+# standardised over the dataset, so level and shape both reach the model through the tokens only.
+# With the default prompt the model answers from the statistics text and the encoder stops
+# passing on its input (README, "Does the model read the series?").
+inherit: base.yaml
+name: sp_lora_p60_notext
+model:
+  gradient_checkpointing: true
+  encoder_checkpointing: true
+  tiled_mlp_chunk: 4096
+  bf16_compute: true
+data:
+  stats_text: false
+  normalize: none

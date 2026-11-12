@@ -14,6 +14,8 @@ data:
   split: data/splits/clean_v1.json
   use_signal: true
   denoise: null
+  stats_text: true        # per-channel "mean ..., std ..." in the prompt, as OpenTSLM writes it
+  normalize: window       # window: z-score each channel over the input; none: values as stored
   stages: null            # e.g. [2, 3] for the multiple-choice stages only
   max_train_pairs: null
 train:
@@ -33,3 +35,5 @@ train:
   num_workers: 4
   log_every: 20
   save_every: 0
+  lora_frozen_steps: 0    # train the encoder and projector alone for this many steps first
+  probe_samples: 32       # samples behind the token_change column of train_log.csv (0 = off)
