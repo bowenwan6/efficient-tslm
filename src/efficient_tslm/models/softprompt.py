@@ -331,13 +331,16 @@ class EfficientSoftPrompt(OpenTSLMSP):
             left_embeds[i, length - n :] = embeds[i, :n]
             left_mask[i, length - n :] = 1
         generate_kwargs.setdefault("do_sample", False)
-        ids = self.llm.generate(
-            inputs_embeds=left_embeds,
-            attention_mask=left_mask,
-            max_new_tokens=max_new_tokens,
-            pad_token_id=self.tokenizer.pad_token_id,
-            **generate_kwargs,
-        )
+        # with bf16_compute the LoRA layers no longer cast their input, so generation needs the
+        # same autocast as the training step
+        with self._compute_context():
+            ids = self.llm.generate(
+                inputs_embeds=left_embeds,
+                attention_mask=left_mask,
+                max_new_tokens=max_new_tokens,
+                pad_token_id=self.tokenizer.pad_token_id,
+                **generate_kwargs,
+            )
         return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
 
 
