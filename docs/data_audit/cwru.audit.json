@@ -1,0 +1,15 @@
+{
+  "windows": 2953,
+  "split_windows": {
+    "train": 2184,
+    "test": 769
+  },
+  "recordings": 40,
+  "split_recordings": {
+    "train": 30,
+    "test": 10
+  },
+  "test_load": 3,
+  "window_points": 2048,
+  "stride": 2048
+}

@@ -1,0 +1,9 @@
+{
+  "sentsr_value_checks": 330,
+  "cwru_value_checks": 2953,
+  "cwru_recordings": 40,
+  "train_test_recording_overlap": 0,
+  "sentsr_fold_group_overlap": 0,
+  "sentsr_samples": 10,
+  "cwru_samples": 10
+}

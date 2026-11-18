@@ -1,0 +1,14 @@
+{
+  "revision": "92c64e050b6d87bc45087aae9642589c236f5554",
+  "sha256": "28aa9814eac1e11b98534db3485487255bcbb6854fcb0b56413521a7edca7b3f",
+  "questions": 330,
+  "sequences": 110,
+  "folds": {
+    "fold3": 66,
+    "fold2": 66,
+    "fold4": 66,
+    "fold1": 66,
+    "fold0": 66
+  },
+  "seed": 0
+}

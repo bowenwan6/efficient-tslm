@@ -148,3 +148,23 @@ def test_seed_and_duplicate_ids(sentsr_file, tmp_path):
     row = read_sentsr(sentsr_file[0])[0]
     with pytest.raises(ValueError, match='Duplicate'):
         write_jsonl(tmp_path / 'duplicate.jsonl', [row, row])
+
+
+def test_download_atomic_success_and_failure(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    rec = recording_manifest()[0]
+    payload = BytesIO()
+    savemat(payload, {rec['mat_key']: np.ones((2048, 1))})
+    monkeypatch.setattr('efficient_tslm.data.cwru.urlopen',
+                        lambda *a, **k: BytesIO(payload.getvalue()))
+    result = download_cwru(tmp_path, [rec])
+    assert len(result) == 1 and (tmp_path / rec['file']).exists()
+    assert not list(tmp_path.glob('*.part'))
+    (tmp_path / rec['file']).unlink()
+    monkeypatch.setattr('efficient_tslm.data.cwru.urlopen',
+                        lambda *a, **k: BytesIO(b'<html>not a mat file</html>'))
+    with pytest.raises((ValueError, IndexError)):
+        download_cwru(tmp_path, [rec])
+    assert not (tmp_path / rec['file']).exists()
+    assert not list(tmp_path.glob('*.part'))
