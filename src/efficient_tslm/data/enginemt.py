@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import zlib
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -129,6 +130,10 @@ class EngineMTQADataset(Dataset):
     passes the values as stored (EngineMT-QA's signals are already standardised over the
     dataset). Without the text and without per-window scaling, level and shape both reach the
     model only through the time-series tokens.
+
+    ``stats_text_dropout`` hides the statistics text for that share of the samples (chosen by a
+    hash of the question, so a sample is always shown the same way): the model still sees the
+    text for the rest, but cannot rely on it. Meant for training with ``normalize="none"``.
     """
 
     def __init__(
@@ -141,6 +146,8 @@ class EngineMTQADataset(Dataset):
         eos_token: str = "",
         stats_text: bool = True,
         normalize: str = "window",
+        stats_text_dropout: float = 0.0,
+        seed: int = 0,
     ):
         if use_signal and h5_path is None:
             raise ValueError("h5_path is required when use_signal is True")
@@ -153,6 +160,19 @@ class EngineMTQADataset(Dataset):
         self.eos_token = eos_token
         self.stats_text = stats_text
         self.normalize = normalize
+        if not 0.0 <= stats_text_dropout <= 1.0:
+            raise ValueError("stats_text_dropout must be between 0 and 1")
+        self.stats_text_dropout = stats_text_dropout
+        self.seed = seed
+
+    def shows_stats_text(self, pair: QAPair) -> bool:
+        """Whether this sample's prompt states the per-channel mean and std."""
+        if not self.stats_text:
+            return False
+        if self.stats_text_dropout <= 0.0:
+            return True
+        key = f"{self.seed}|{pair.row}|{pair.stage}|{pair.question}".encode()
+        return zlib.crc32(key) / 2**32 >= self.stats_text_dropout
 
     def __len__(self) -> int:
         return len(self.pairs)
@@ -191,25 +211,32 @@ class EngineMTQADataset(Dataset):
             seg = WINDOW_STEPS // CYCLES_PER_HISTORY if history else None
             window = wavelet_denoise(window, segment_len=seg, **self.denoise)
         series, texts = [], []
+        with_stats = self.shows_stats_text(p)
+        sample["stats_text_shown"] = with_stats
         for c in range(window.shape[1]):
             s = window[:, c].astype(np.float64)
             mean, std = float(s.mean()), float(s.std())
             if self.normalize == "window":
                 s = (s - mean) / std if std > 1e-8 else s - mean
             series.append(s)
-            texts.append(f"Channel {c + 1}, mean {mean:.4f}, std {std:.4f}:" if self.stats_text else f"Channel {c + 1}:")
+            texts.append(f"Channel {c + 1}, mean {mean:.4f}, std {std:.4f}:" if with_stats else f"Channel {c + 1}:")
         sample["time_series_text"] = texts
         sample["time_series"] = torch.as_tensor(np.stack(series), dtype=torch.float32)
         return sample
 
 
-def dataset_from_config(pairs: list[QAPair], data: dict, eos_token: str = "") -> EngineMTQADataset:
-    """The dataset a ``data:`` config section describes (signal file, denoising, prompt options)."""
+def dataset_from_config(
+    pairs: list[QAPair], data: dict, eos_token: str = "", train: bool = False, seed: int = 0
+) -> EngineMTQADataset:
+    """The dataset a ``data:`` config section describes (signal file, denoising, prompt options).
+    ``stats_text_dropout`` applies to training data only; evaluation shows the text or not as
+    ``stats_text`` says."""
     use_signal = bool(data.get("use_signal", True))
     return EngineMTQADataset(
         pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,
         use_signal=use_signal, denoise=data.get("denoise"), eos_token=eos_token,
         stats_text=bool(data.get("stats_text", True)), normalize=str(data.get("normalize", "window")),
+        stats_text_dropout=float(data.get("stats_text_dropout", 0.0)) if train else 0.0, seed=seed,
     )
 
 

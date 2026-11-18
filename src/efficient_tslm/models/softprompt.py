@@ -156,6 +156,52 @@ class EfficientSoftPrompt(OpenTSLMSP):
             fused_linear_cross_entropy=False, model=model,
         )
 
+    # ------------------------------------------------------------------ input-token quantization
+    @torch.no_grad()
+    def series_token_range(self, batches: list[list[dict]]) -> tuple[float, float]:
+        """Smallest and largest value of the projected time-series tokens over calibration batches."""
+        low, high = float("inf"), float("-inf")
+        seen = []
+        handle = self.projector.register_forward_hook(lambda m, a, out: seen.append(out.detach().float()))
+        try:
+            for batch in batches:
+                self.pad_and_apply_batch(batch)
+        finally:
+            handle.remove()
+        for t in seen:
+            low, high = min(low, float(t.min())), max(high, float(t.max()))
+        return low, high
+
+    def set_token_quantization(
+        self, bits: int | None, mode: str = "series", series_range: tuple[float, float] | None = None
+    ) -> dict | None:
+        """Quantize what enters the language model to ``bits`` bits with fixed ranges.
+
+        ``series``: only the time-series tokens (the projector output), over ``series_range``.
+        ``separate``: time-series tokens over ``series_range`` and text embeddings over the range
+        of the embedding matrix, each with its own scale. ``shared``: both over the union of the
+        two ranges, i.e. one scale for the whole input. ``bits=None`` removes the quantizers.
+        Returns the ranges in use."""
+        for handle in getattr(self, "_quant_hooks", []):
+            handle.remove()
+        self._quant_hooks = []
+        if bits is None:
+            return None
+        if mode not in ("series", "separate", "shared"):
+            raise ValueError(f"mode must be series, separate or shared, got {mode!r}")
+        if series_range is None:
+            raise ValueError("series_range is required: calibrate it with series_token_range()")
+        weight = self.llm.get_input_embeddings().weight
+        text_range = (float(weight.min()), float(weight.max()))
+        if mode == "shared":
+            series_range = text_range = (min(series_range[0], text_range[0]), max(series_range[1], text_range[1]))
+        self._quant_hooks.append(self.projector.register_forward_hook(
+            lambda m, a, out: fake_quant(out, series_range[0], series_range[1], bits)))
+        if mode != "series":
+            self._quant_hooks.append(self.llm.get_input_embeddings().register_forward_hook(
+                lambda m, a, out: fake_quant(out, text_range[0], text_range[1], bits)))
+        return {"bits": bits, "mode": mode, "series_range": list(series_range), "text_range": list(text_range)}
+
     def _compute_context(self):
         if self.bf16_compute and str(self.device).startswith("cuda"):
             return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
@@ -293,6 +339,17 @@ class EfficientSoftPrompt(OpenTSLMSP):
             **generate_kwargs,
         )
         return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
+
+
+def fake_quant(x: torch.Tensor, low: float, high: float, bits: int) -> torch.Tensor:
+    """Uniform quantization of ``x`` to ``2**bits`` levels between ``low`` and ``high`` (values
+    outside are clipped), returned in the dtype of ``x``."""
+    if high <= low:
+        return x
+    steps = 2**bits - 1
+    scale = (high - low) / steps
+    q = torch.round((x.float().clamp(low, high) - low) / scale)
+    return (q * scale + low).to(x.dtype)
 
 
 def _checkpointed(fn, *args, **kwargs):

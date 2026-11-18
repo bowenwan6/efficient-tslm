@@ -17,6 +17,11 @@ ones per stage: ``--closed-per-stage 0 --open-per-stage 1000``.
 the signal of a different engine record of the same stage (series and the per-channel mean/std
 text), ``other_series`` swaps the series only and keeps the question's own mean/std text. The
 predictions keep the question's ids, so they pair with a normal run (use ``--out``).
+
+``--token-bits N`` quantizes what enters the language model to N bits: the time-series tokens
+only (``--token-quant series``), or the text embeddings as well with their own scale
+(``separate``) or one scale for both (``shared``). If the answers do not depend on the series,
+quantizing its tokens costs nothing, whatever the bit width.
 """
 
 from __future__ import annotations
@@ -49,6 +54,10 @@ def main() -> None:
     ap.add_argument("--closed-batch-size", type=int, default=None, help="default: --batch-size")
     ap.add_argument("--open-max-new-tokens", type=int, default=96)
     ap.add_argument("--signal-from", choices=["own", "other", "other_series"], default="own")
+    ap.add_argument("--token-bits", type=int, default=None, help="quantize the tokens entering the LLM to this many bits")
+    ap.add_argument("--token-quant", choices=["series", "separate", "shared"], default="series",
+                    help="series: time-series tokens only; separate/shared: text embeddings too, with their own or one scale")
+    ap.add_argument("--calibration-samples", type=int, default=64)
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     per_stage = {
@@ -74,6 +83,13 @@ def main() -> None:
 
     use_signal = bool(data.get("use_signal", True))
     ds = dataset_from_config(chosen, data)
+    quantization = None
+    if args.token_bits is not None and use_signal:
+        # ranges from the first questions of this evaluation, fixed for the whole run
+        calib = [ds[i] for i in range(min(args.calibration_samples, len(ds)))]
+        series_range = model.series_token_range([calib[i : i + 16] for i in range(0, len(calib), 16)])
+        quantization = model.set_token_quantization(args.token_bits, args.token_quant, series_range)
+        print(f"token quantization: {quantization}", flush=True)
     scorer = rouge_scorer.RougeScorer(["rougeL"], use_stemmer=False)
     donors = donor_indices(chosen) if args.signal_from != "own" and use_signal else None
 
@@ -118,7 +134,7 @@ def main() -> None:
         for r in records:
             f.write(json.dumps(r) + "\n")
     write_json(out / "metrics.json", {"metrics": metrics, "checkpoint": args.checkpoint,
-                                      "per_stage": per_stage, "stages": data.get("stages"), "signal_from": args.signal_from,
+                                      "per_stage": per_stage, "stages": data.get("stages"), "signal_from": args.signal_from, "token_quantization": quantization,
                                       "env": env_info()})
     print(json.dumps(metrics, indent=2))
 

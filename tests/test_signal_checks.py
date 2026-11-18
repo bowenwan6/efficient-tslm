@@ -93,3 +93,49 @@ def test_read_jsonl_plain_or_gzip(tmp_path):
     with gzip.open(tmp_path / "predictions.jsonl.gz", "wt") as f:
         f.write("\n".join(json.dumps(r) for r in rows) + "\n")
     assert read_jsonl(tmp_path / "predictions.jsonl") == rows == read_jsonl(tmp_path / "predictions.jsonl.gz")
+
+
+def test_statistics_text_dropout_is_per_sample_and_training_only(toy):
+    root, _, pairs = toy
+    cfg = {"root": str(root), "normalize": "none", "stats_text_dropout": 0.5}
+    train = dataset_from_config(pairs, cfg, train=True)
+    shown = [train[i]["stats_text_shown"] for i in range(len(train))]
+    assert 0 < sum(shown) < len(shown)                                   # some with, some without
+    assert shown == [train[i]["stats_text_shown"] for i in range(len(train))]   # the same choice every time
+    assert all(("mean" in train[i]["time_series_text"][0]) == shown[i] for i in range(len(train)))
+    evaluation = dataset_from_config(pairs, cfg)                          # evaluation ignores the dropout
+    assert all(evaluation[i]["stats_text_shown"] for i in range(len(evaluation)))
+    other_seed = dataset_from_config(pairs, cfg, train=True, seed=1)
+    assert [other_seed[i]["stats_text_shown"] for i in range(len(pairs))] != shown
+
+
+def test_fake_quant_levels_and_identity():
+    from efficient_tslm.models.softprompt import fake_quant
+
+    x = torch.linspace(-1.0, 3.0, 1001)
+    assert fake_quant(x, -1.0, 3.0, 2).unique().numel() == 4
+    assert fake_quant(x, 0.0, 1.0, 1).unique().tolist() == [0.0, 1.0]     # clipped to the range
+    assert torch.allclose(fake_quant(x, -1.0, 3.0, 16), x, atol=1e-4)
+    assert fake_quant(x, 1.0, 1.0, 8) is x                                 # empty range: left alone
+
+
+def test_token_quantization_hooks(make_model):
+    from efficient_tslm.data.synthetic import simulation_sample
+
+    model = make_model(patch_size=4, lora=False)
+    batch = [simulation_sample(2, 40, "")]
+    plain, _ = model.pad_and_apply_batch(batch)
+    low, high = model.series_token_range([batch])
+    assert low < high
+    info = model.set_token_quantization(1, "series", (low, high))
+    coarse, _ = model.pad_and_apply_batch(batch)
+    assert info["bits"] == 1 and not torch.allclose(coarse, plain)
+    series_values = model.projector(model.encoder(batch[0]["time_series"].to(model.device))).unique()
+    assert series_values.numel() <= 2                                      # one bit: two levels
+    shared = model.set_token_quantization(8, "shared", (low, high))
+    assert shared["series_range"] == shared["text_range"]
+    assert model.set_token_quantization(None) is None
+    restored, _ = model.pad_and_apply_batch(batch)
+    assert torch.allclose(restored, plain)
+    with pytest.raises(ValueError):
+        model.set_token_quantization(8, "series")

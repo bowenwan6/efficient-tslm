@@ -119,7 +119,7 @@ def main() -> None:
 
     model = build_model(cfg["model"], device)
     pairs = load_train_pairs(data, seed)
-    dataset = dataset_from_config(pairs, data, eos_token=model.get_eos_token())
+    dataset = dataset_from_config(pairs, data, eos_token=model.get_eos_token(), train=True, seed=seed)
     workers = int(tr.get("num_workers", 4))
     loader = DataLoader(
         dataset, batch_size=int(tr["batch_size"]), shuffle=True, num_workers=workers,
