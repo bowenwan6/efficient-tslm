@@ -17,6 +17,7 @@ data:
   stats_text: true        # per-channel "mean ..., std ..." in the prompt, as OpenTSLM writes it
   normalize: window       # window: z-score each channel over the input; none: values as stored
   stats_text_dropout: 0.0 # share of training samples whose prompt hides the statistics text
+  stats_text_mismatch: 0.0 # share whose prompt shows another sample's statistics instead
   stages: null            # e.g. [2, 3] for the multiple-choice stages only
   max_train_pairs: null
 train:

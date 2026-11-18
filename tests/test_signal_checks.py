@@ -139,3 +139,20 @@ def test_token_quantization_hooks(make_model):
     assert torch.allclose(restored, plain)
     with pytest.raises(ValueError):
         model.set_token_quantization(8, "series")
+
+
+def test_statistics_text_mismatch_shows_another_samples_statistics(toy):
+    root, seq, pairs = toy
+    cfg = {"root": str(root), "normalize": "none", "stats_text_mismatch": 0.5}
+    train = dataset_from_config(pairs, cfg, train=True)
+    own = [train[i]["stats_text_own"] for i in range(len(train))]
+    assert 0 < sum(own) < len(own)
+    for i, sample in enumerate(train[j] for j in range(len(train))):
+        true_mean = float(sample["time_series"][0].mean())
+        stated = float(sample["time_series_text"][0].split("mean ")[1].split(",")[0])
+        assert (abs(stated - true_mean) < 1e-3) == own[i]                 # the series is always the sample's own
+        if not own[i]:
+            assert pairs[train.stats_donor(i)].stage == pairs[i].stage
+    assert all(dataset_from_config(pairs, cfg)[i]["stats_text_own"] for i in range(len(pairs)))
+    with pytest.raises(ValueError):
+        dataset_from_config(pairs, {"root": str(root), "stats_text_dropout": 0.6, "stats_text_mismatch": 0.6}, train=True)

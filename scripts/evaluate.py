@@ -15,7 +15,8 @@ ones per stage: ``--closed-per-stage 0 --open-per-stage 1000``.
 
 ``--signal-from`` tests whether the answers depend on the signal: ``other`` gives each question
 the signal of a different engine record of the same stage (series and the per-channel mean/std
-text), ``other_series`` swaps the series only and keeps the question's own mean/std text. The
+text), ``other_series`` swaps the series only and keeps the question's own mean/std text, and
+``other_text`` swaps the mean/std text only and keeps the question's own series. The
 predictions keep the question's ids, so they pair with a normal run (use ``--out``).
 
 ``--token-bits N`` quantizes what enters the language model to N bits: the time-series tokens
@@ -53,7 +54,7 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--closed-batch-size", type=int, default=None, help="default: --batch-size")
     ap.add_argument("--open-max-new-tokens", type=int, default=96)
-    ap.add_argument("--signal-from", choices=["own", "other", "other_series"], default="own")
+    ap.add_argument("--signal-from", choices=["own", "other", "other_series", "other_text"], default="own")
     ap.add_argument("--token-bits", type=int, default=None, help="quantize the tokens entering the LLM to this many bits")
     ap.add_argument("--token-quant", choices=["series", "separate", "shared"], default="series",
                     help="series: time-series tokens only; separate/shared: text embeddings too, with their own or one scale")
@@ -97,8 +98,9 @@ def main() -> None:
         sample = ds[i]
         if donors is not None:
             donor = ds[donors[i]]
-            sample["time_series"] = donor["time_series"]
-            if args.signal_from == "other":
+            if args.signal_from != "other_text":
+                sample["time_series"] = donor["time_series"]
+            if args.signal_from in ("other", "other_text"):
                 sample["time_series_text"] = donor["time_series_text"]
         return sample
 
