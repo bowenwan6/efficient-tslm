@@ -156,3 +156,12 @@ def test_statistics_text_mismatch_shows_another_samples_statistics(toy):
     assert all(dataset_from_config(pairs, cfg)[i]["stats_text_own"] for i in range(len(pairs)))
     with pytest.raises(ValueError):
         dataset_from_config(pairs, {"root": str(root), "stats_text_dropout": 0.6, "stats_text_mismatch": 0.6}, train=True)
+
+
+def test_position_embedding_can_start_small(make_model):
+    model = make_model()
+    assert 0.8 < float(model.encoder.pos_embed.detach().std()) < 1.2
+    model.reinit_position_embedding(0.02)
+    assert 0.01 < float(model.encoder.pos_embed.detach().std()) < 0.03
+    model.reinit_position_embedding(0.0)
+    assert float(model.encoder.pos_embed.detach().abs().max()) == 0.0

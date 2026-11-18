@@ -130,6 +130,16 @@ class EfficientSoftPrompt(OpenTSLMSP):
             if hasattr(module, "cast_input_dtype_enabled"):
                 module.cast_input_dtype_enabled = not self.bf16_compute
 
+    def reinit_position_embedding(self, std: float) -> None:
+        """Redraw the encoder's position embedding with standard deviation ``std``. The released
+        code draws it with std 1, larger than the patch content it is added to (about 0.6 for
+        z-scored input at 60 samples per patch); 0 starts without positions."""
+        with torch.no_grad():
+            if std > 0:
+                self.encoder.pos_embed.normal_(0.0, std)
+            else:
+                self.encoder.pos_embed.zero_()
+
     def set_encoder_checkpointing(self, enabled: bool) -> None:
         """Recompute each of the encoder's transformer layers in the backward pass."""
         for layer in self.encoder.encoder.layers:
@@ -392,4 +402,6 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
         model.set_tiled_mlp(int(cfg["tiled_mlp_chunk"]))
     model.set_encoder_checkpointing(bool(cfg.get("encoder_checkpointing", False)))
     model.set_bf16_compute(bool(cfg.get("bf16_compute", False)))
+    if cfg.get("pos_init_std") is not None:
+        model.reinit_position_embedding(float(cfg["pos_init_std"]))
     return model
