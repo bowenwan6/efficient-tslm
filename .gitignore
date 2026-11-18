@@ -24,3 +24,10 @@ results/**/*.pickle
 .DS_Store
 .idea/
 .vscode/
+
+# Local preparation and derived benchmark signals
+work/
+data/processed/
+*.mat
+*.pth
+*.ckpt

@@ -531,3 +531,10 @@ We thank Dr. Dhaval Patel (IBM Research) for mentoring this project. This work b
 11. D. L. Donoho. *De-noising by soft-thresholding.* IEEE Trans. Information Theory 41(3), 1995. [doi:10.1109/18.382009](https://doi.org/10.1109/18.382009)
 12. S. Bekman et al. *Arctic Long Sequence Training: Scalable and Efficient Training for Multi-Million Token Sequences.* [arXiv:2506.13996](https://arxiv.org/abs/2506.13996)
 13. C. Luo et al. *Mini-Sequence Transformer: Optimizing Intermediate Memory for Long Sequences Training.* NeurIPS 2024. [arXiv:2407.15892](https://arxiv.org/abs/2407.15892)
+
+### Independent SenTSR and CWRU loaders
+
+Yuetong's 11/19 data handoff supports official SenTSR grouped five-fold JSONL and
+original CWRU MATLAB recordings with 2048-point windows and recording-level
+train/test separation. See [data loader instructions](docs/data_loaders.md) for
+commands, the exact 11-field schema, label sidecars, source licenses and scope.
