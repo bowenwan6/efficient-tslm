@@ -1,0 +1,14 @@
+# sp_lora_p60_notext with every time-series token rescaled to the length of a text embedding
+# (about 0.92 for Llama-3.2-1B; the projector gives 15-23). Tests whether the 20-fold difference
+# in norm is why the language model stops attending to the time-series tokens.
+inherit: base.yaml
+name: sp_lora_p60_notext_norm
+model:
+  gradient_checkpointing: true
+  encoder_checkpointing: true
+  tiled_mlp_chunk: 4096
+  bf16_compute: true
+  token_norm: 0.92
+data:
+  stats_text: false
+  normalize: none

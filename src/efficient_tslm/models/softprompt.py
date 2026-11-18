@@ -140,6 +140,17 @@ class EfficientSoftPrompt(OpenTSLMSP):
             else:
                 self.encoder.pos_embed.zero_()
 
+    def set_token_norm(self, target: float | None) -> None:
+        """Rescale every time-series token to L2 norm ``target`` before it enters the language
+        model (``None``: as the projector gives them, about 15-23 against about 0.9 for a text
+        embedding). The direction of a token is kept; only its length is fixed."""
+        if getattr(self, "_token_norm_hook", None) is not None:
+            self._token_norm_hook.remove()
+        self._token_norm_hook = None
+        if target is not None:
+            self._token_norm_hook = self.projector.register_forward_hook(
+                lambda m, a, out: out * (target / out.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)).to(out.dtype))
+
     def set_encoder_checkpointing(self, enabled: bool) -> None:
         """Recompute each of the encoder's transformer layers in the backward pass."""
         for layer in self.encoder.encoder.layers:
@@ -409,4 +420,6 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     model.set_bf16_compute(bool(cfg.get("bf16_compute", False)))
     if cfg.get("pos_init_std") is not None:
         model.reinit_position_embedding(float(cfg["pos_init_std"]))
+    if cfg.get("token_norm") is not None:
+        model.set_token_norm(float(cfg["token_norm"]))
     return model

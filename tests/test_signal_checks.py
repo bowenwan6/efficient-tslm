@@ -165,3 +165,14 @@ def test_position_embedding_can_start_small(make_model):
     assert 0.01 < float(model.encoder.pos_embed.detach().std()) < 0.03
     model.reinit_position_embedding(0.0)
     assert float(model.encoder.pos_embed.detach().abs().max()) == 0.0
+
+
+def test_token_norm_fixes_the_length_of_series_tokens(make_model):
+    model = make_model()
+    out = model.projector(torch.randn(2, 5, model.encoder.patch_embed.out_channels))
+    model.set_token_norm(0.9)
+    fixed = model.projector(torch.randn(2, 5, model.encoder.patch_embed.out_channels))
+    torch.testing.assert_close(fixed.norm(dim=-1), torch.full((2, 5), 0.9), rtol=1e-4, atol=1e-5)
+    model.set_token_norm(None)
+    assert model.projector(torch.zeros(2, 5, model.encoder.patch_embed.out_channels)).shape == out.shape
+    assert model._token_norm_hook is None

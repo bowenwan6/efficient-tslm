@@ -6,6 +6,7 @@ model:
   patch_size: 60          # Technique 2: 60 samples per token, 330 time-series tokens per input
   max_patches: 1024
   pos_init_std: null      # std of the encoder's position embedding at the start (null: 1.0 as released)
+  token_norm: null        # fixed L2 norm of every time-series token entering the LLM (null: as projected)
   lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
   gradient_checkpointing: false
   loss: answer_only       # same loss as the released code, without full-vocabulary logits
