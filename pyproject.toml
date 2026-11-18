@@ -38,10 +38,11 @@ dependencies = [
 kernels = ["liger-kernel>=0.6,<0.8.5"]   # 0.8.5 needs transformers 5
 track = ["wandb>=0.18"]
 quant = ["llmcompressor>=0.15"]
+flamingo = ["einops>=0.8", "einops-exts>=0.0.4"]   # imported by third_party/open_flamingo
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.setuptools]
-package-dir = { "" = "src", "opentslm" = "third_party/opentslm/opentslm" }
+package-dir = { "" = "src", "opentslm" = "third_party/opentslm/opentslm", "open_flamingo" = "third_party/open_flamingo/open_flamingo" }
 packages = [
   "efficient_tslm",
   "efficient_tslm.data",
@@ -56,6 +57,8 @@ packages = [
   "opentslm.model.projector",
   "opentslm.prompt",
   "opentslm.time_series_datasets",
+  "open_flamingo",
+  "open_flamingo.src",
 ]
 
 [tool.ruff]

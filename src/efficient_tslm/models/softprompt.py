@@ -376,8 +376,13 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
-    encoder_checkpointing, liger, tiled_mlp_chunk.
+    encoder_checkpointing, liger, tiled_mlp_chunk. ``type: flamingo`` builds the Flamingo model
+    instead (models/flamingo.py, its own keys).
     """
+    if cfg.get("type", "softprompt") == "flamingo":
+        from efficient_tslm.models.flamingo import build_flamingo  # needs the "flamingo" extra
+
+        return build_flamingo(cfg, device)
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
         device,
