@@ -46,6 +46,7 @@ packages = [
   "efficient_tslm",
   "efficient_tslm.data",
   "efficient_tslm.eval",
+  "efficient_tslm.interp",
   "efficient_tslm.models",
   "efficient_tslm.profiling",
   "efficient_tslm.train",

@@ -48,6 +48,30 @@ def positions_of_records(records: list[dict], asked: list) -> list[int]:
     return positions
 
 
+def matched_donors(chosen: list, groups: list, seed: int = 0) -> list[int | None]:
+    """For each question, another question with the *same* stage and question text whose signal
+    shares no window with it (different ``groups`` label), preferring one with a different
+    reference answer; ``None`` when there is none.
+
+    Because the question is the same, the donor's reference is the correct answer for the
+    donor's signal, so a swap of one modality can be scored against both answers: does the
+    model follow its own signal or the donor's?
+    """
+    from efficient_tslm.data.enginemt import clean_question
+
+    by_key: dict[tuple, list[int]] = defaultdict(list)
+    for i, p in enumerate(chosen):
+        by_key[(p.stage, clean_question(p.question))].append(i)
+    rng = random.Random(seed)
+    out: list[int | None] = []
+    for i, p in enumerate(chosen):
+        same = [j for j in by_key[(p.stage, clean_question(p.question))] if groups[j] != groups[i]]
+        differ = [j for j in same if chosen[j].answer.strip() != p.answer.strip()]
+        pool = differ or same
+        out.append(rng.choice(pool) if pool else None)
+    return out
+
+
 def donor_indices(chosen: list, seed: int = 0) -> list[int]:
     """For each question, the index of a question of the same stage from a different jsonl line."""
     rng = random.Random(seed)
