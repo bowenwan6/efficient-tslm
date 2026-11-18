@@ -1,0 +1,24 @@
+{
+  "reference": "starter_p60/predictions.jsonl",
+  "other": "starter_p60/sglang_v2/predictions.jsonl",
+  "n": 700,
+  "not_in_reference": 0,
+  "errors": 0,
+  "empty": 0,
+  "closed": {
+    "n": 500,
+    "same_option": 0.992,
+    "accuracy_reference": 0.654,
+    "accuracy_other": 0.654,
+    "verdict": "PASS"
+  },
+  "open": {
+    "n": 200,
+    "rougeL_reference": 0.6244548752914456,
+    "rougeL_other": 0.6302494044577736,
+    "identical_text": 0.91,
+    "verdict": "PASS"
+  },
+  "strict_checks": "PASS",
+  "verdict": "PASS"
+}

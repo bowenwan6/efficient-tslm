@@ -1,0 +1,38 @@
+{
+ "x0_text_window": {
+  "token_change_test": 0.03055,
+  "token_norm": 18.521,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.03253
+ },
+ "x1_notext_raw": {
+  "token_change_test": 0.46928,
+  "token_norm": 18.236,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.54227
+ },
+ "x2_text_window_warm": {
+  "token_change_test": 0.14201,
+  "token_norm": 16.749,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.16049
+ },
+ "x3_notext_raw_warm": {
+  "token_change_test": 0.02842,
+  "token_norm": 17.13,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.03542
+ },
+ "y0_text_window_1ep": {
+  "token_change_test": 0.42485,
+  "token_norm": 18.955,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.49121
+ },
+ "y1_notext_raw_1ep": {
+  "token_change_test": 0.72821,
+  "token_norm": 19.172,
+  "text_embedding_norm": 0.994,
+  "train_log_last": 0.78707
+ }
+}

@@ -1,0 +1,308 @@
+{
+ "x1_notext_raw": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.646,
+   "stats": 0.663,
+   "fresh": 0.708,
+   "trained": 0.72
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.446,
+   "trained": 0.425
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.726,
+   "stats": 0.728,
+   "fresh": 0.739,
+   "trained": 0.747
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.661,
+   "stats": 0.67,
+   "fresh": 0.707,
+   "trained": 0.713
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.728,
+   "trained": 0.74
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.7,
+   "stats": 0.701,
+   "fresh": 0.768,
+   "trained": 0.77
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.739,
+   "stats": 0.739,
+   "fresh": 0.79,
+   "trained": 0.787
+  }
+ },
+ "x3_notext_raw_warm": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.646,
+   "stats": 0.663,
+   "fresh": 0.75,
+   "trained": 0.744
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.46,
+   "trained": 0.419
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.726,
+   "stats": 0.728,
+   "fresh": 0.754,
+   "trained": 0.773
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.661,
+   "stats": 0.67,
+   "fresh": 0.711,
+   "trained": 0.707
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.74,
+   "trained": 0.763
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.7,
+   "stats": 0.701,
+   "fresh": 0.768,
+   "trained": 0.76
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.739,
+   "stats": 0.739,
+   "fresh": 0.778,
+   "trained": 0.781
+  }
+ },
+ "x0_text_window": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.515,
+   "stats": 0.663,
+   "fresh": 0.422,
+   "trained": 0.434
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.298,
+   "trained": 0.285
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.711,
+   "stats": 0.728,
+   "fresh": 0.654,
+   "trained": 0.64
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.601,
+   "stats": 0.67,
+   "fresh": 0.552,
+   "trained": 0.534
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.65,
+   "trained": 0.656
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.681,
+   "stats": 0.701,
+   "fresh": 0.622,
+   "trained": 0.621
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.737,
+   "stats": 0.739,
+   "fresh": 0.697,
+   "trained": 0.708
+  }
+ },
+ "x2_text_window_warm": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.515,
+   "stats": 0.663,
+   "fresh": 0.436,
+   "trained": 0.487
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.28,
+   "trained": 0.311
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.711,
+   "stats": 0.728,
+   "fresh": 0.658,
+   "trained": 0.702
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.601,
+   "stats": 0.67,
+   "fresh": 0.552,
+   "trained": 0.587
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.65,
+   "trained": 0.711
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.681,
+   "stats": 0.701,
+   "fresh": 0.628,
+   "trained": 0.669
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.737,
+   "stats": 0.739,
+   "fresh": 0.707,
+   "trained": 0.735
+  }
+ },
+ "y0_text_window_1ep": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.515,
+   "stats": 0.663,
+   "fresh": 0.421,
+   "trained": 0.477
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.298,
+   "trained": 0.264
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.711,
+   "stats": 0.728,
+   "fresh": 0.654,
+   "trained": 0.703
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.601,
+   "stats": 0.67,
+   "fresh": 0.554,
+   "trained": 0.588
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.65,
+   "trained": 0.718
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.681,
+   "stats": 0.701,
+   "fresh": 0.622,
+   "trained": 0.654
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.737,
+   "stats": 0.739,
+   "fresh": 0.697,
+   "trained": 0.722
+  }
+ },
+ "y1_notext_raw_1ep": {
+  "health state": {
+   "majority": 0.515,
+   "level": 0.646,
+   "stats": 0.663,
+   "fresh": 0.75,
+   "trained": 0.629
+  },
+  "modifiers": {
+   "majority": 0.299,
+   "level": 0.284,
+   "stats": 0.309,
+   "fresh": 0.46,
+   "trained": 0.353
+  },
+  "status HPC": {
+   "majority": 0.714,
+   "level": 0.726,
+   "stats": 0.728,
+   "fresh": 0.754,
+   "trained": 0.719
+  },
+  "status HPT": {
+   "majority": 0.601,
+   "level": 0.661,
+   "stats": 0.67,
+   "fresh": 0.711,
+   "trained": 0.678
+  },
+  "status LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.74,
+   "trained": 0.709
+  },
+  "status LPT": {
+   "majority": 0.682,
+   "level": 0.7,
+   "stats": 0.701,
+   "fresh": 0.768,
+   "trained": 0.74
+  },
+  "status fan": {
+   "majority": 0.737,
+   "level": 0.739,
+   "stats": 0.739,
+   "fresh": 0.777,
+   "trained": 0.758
+  }
+ }
+}

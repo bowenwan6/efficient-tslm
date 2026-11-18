@@ -1,0 +1,94 @@
+{
+ "config": "sp_lora_p60",
+ "checkpoint": "y1_notext_raw_1ep/checkpoint.pt",
+ "normalize": "none",
+ "windows": 150,
+ "fresh": {
+  "token_change": 0.73485,
+  "cosine": 0.61948,
+  "token_norm": 15.883,
+  "by_layer": {
+   "patch embedding with positions": 0.51632,
+   "encoder layer 1": 0.54514,
+   "encoder layer 2": 0.60557,
+   "encoder layer 3": 0.66741,
+   "encoder layer 4": 0.71744,
+   "encoder layer 5": 0.75123,
+   "encoder layer 6": 0.76842
+  }
+ },
+ "trained": {
+  "token_change": 0.73364,
+  "cosine": 0.65249,
+  "token_norm": 19.127,
+  "by_layer": {
+   "patch embedding with positions": 0.63888,
+   "encoder layer 1": 0.66738,
+   "encoder layer 2": 0.77603,
+   "encoder layer 3": 0.93416,
+   "encoder layer 4": 1.05158,
+   "encoder layer 5": 1.03946,
+   "encoder layer 6": 0.80917
+  }
+ },
+ "linear_probe": {
+  "faulty components": {
+   "majority": 0.299,
+   "level": 0.282,
+   "stats": 0.308,
+   "fresh": 0.456,
+   "trained": 0.353
+  },
+  "health of HPC": {
+   "majority": 0.714,
+   "level": 0.726,
+   "stats": 0.728,
+   "fresh": 0.753,
+   "trained": 0.718
+  },
+  "health of HPT": {
+   "majority": 0.601,
+   "level": 0.662,
+   "stats": 0.67,
+   "fresh": 0.725,
+   "trained": 0.678
+  },
+  "health of LPC": {
+   "majority": 0.725,
+   "level": 0.721,
+   "stats": 0.721,
+   "fresh": 0.741,
+   "trained": 0.708
+  },
+  "health of LPT": {
+   "majority": 0.682,
+   "level": 0.7,
+   "stats": 0.702,
+   "fresh": 0.773,
+   "trained": 0.74
+  },
+  "health of fan": {
+   "majority": 0.737,
+   "level": 0.739,
+   "stats": 0.739,
+   "fresh": 0.785,
+   "trained": 0.76
+  },
+  "health state": {
+   "majority": 0.515,
+   "level": 0.647,
+   "stats": 0.664,
+   "fresh": 0.749,
+   "trained": 0.627
+  }
+ },
+ "env": {
+  "time_utc": "2026-11-12T05:44:13+00:00",
+  "python": "3.12.4",
+  "torch": "2.9.1",
+  "transformers": "4.57.6",
+  "cuda": null,
+  "git_commit": "cb205eb-dirty",
+  "peft": "0.21.2"
+ }
+}

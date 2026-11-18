@@ -1,0 +1,136 @@
+{
+ "run": "x2_text_window_warm",
+ "questions": 2300,
+ "stages": {
+  "1": {
+   "metric": "rougeL",
+   "questions": 300,
+   "independent_groups": 260,
+   "normal": [
+    0.6753,
+    0.6481,
+    0.702
+   ],
+   "controls": {
+    "swap_series": {
+     "score": 0.6445,
+     "normal_minus_control": [
+      0.0308,
+      0.0143,
+      0.0484
+     ],
+     "answers_changed": [
+      0.3367,
+      0.2847,
+      0.3906
+     ]
+    }
+   }
+  },
+  "2": {
+   "metric": "accuracy",
+   "questions": 2000,
+   "independent_groups": 988,
+   "normal": [
+    0.62,
+    0.5978,
+    0.6413
+   ],
+   "controls": {
+    "swap_series": {
+     "score": 0.6205,
+     "normal_minus_control": [
+      -0.0005,
+      -0.0045,
+      0.0031
+     ],
+     "answers_changed": [
+      0.017,
+      0.0115,
+      0.0228
+     ],
+     "donor_has_other_answer": 0.4812
+    }
+   }
+  }
+ },
+ "question_types": {
+  "2 faulty components": {
+   "questions": 223,
+   "most_frequent_option": 0.3139,
+   "normal": 0.0314,
+   "controls": {
+    "swap_series": {
+     "score": 0.0359,
+     "answers_changed": 0.1525
+    }
+   }
+  },
+  "2 health of HPC": {
+   "questions": 297,
+   "most_frequent_option": 0.7306,
+   "normal": 0.7306,
+   "controls": {
+    "swap_series": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of HPT": {
+   "questions": 279,
+   "most_frequent_option": 0.6703,
+   "normal": 0.6703,
+   "controls": {
+    "swap_series": {
+     "score": 0.6703,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of LPC": {
+   "questions": 312,
+   "most_frequent_option": 0.7853,
+   "normal": 0.7853,
+   "controls": {
+    "swap_series": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of LPT": {
+   "questions": 303,
+   "most_frequent_option": 0.7261,
+   "normal": 0.7261,
+   "controls": {
+    "swap_series": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of fan": {
+   "questions": 296,
+   "most_frequent_option": 0.7601,
+   "normal": 0.7601,
+   "controls": {
+    "swap_series": {
+     "score": 0.7601,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health state": {
+   "questions": 290,
+   "most_frequent_option": 0.4793,
+   "normal": 0.4793,
+   "controls": {
+    "swap_series": {
+     "score": 0.4793,
+     "answers_changed": 0.0
+    }
+   }
+  }
+ }
+}

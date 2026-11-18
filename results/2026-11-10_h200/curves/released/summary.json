@@ -1,0 +1,10 @@
+{
+  "data_wait_minutes": 0.01,
+  "minutes": 6.9,
+  "order_hash": "16c4000c19bfc381dedf0a21abec04d761898043",
+  "peak_reserved_gib": 139.04,
+  "profile": null,
+  "samples": 600,
+  "schedule_steps": 600,
+  "steps": 600
+}

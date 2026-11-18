@@ -50,7 +50,7 @@ with Llama-3.2-1B and the EngineMT-QA turbofan benchmark we
 
 ## Results at a glance
 
-First measurements on one H200, November 8, 2026. The before/after comparisons for the report
+Measurements on one H200, November 8 to 11, 2026. The before/after comparisons for the report
 will be repeated on an L4; [details, tables and checks are below](#results).
 
 <table>
@@ -66,6 +66,11 @@ will be repeated on an L4; [details, tables and checks are below](#results).
   <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-08_h200/figures/memory_10cycle_dark.png">
   <img src="results/2026-11-08_h200/figures/memory_10cycle_light.png" alt="Peak GPU memory of one training step on a 10-cycle engine history of 50,217 tokens, adding one change per row. Released code: out of memory. Plus SDPA attention: out of memory. Plus loss on answer tokens only: 129.1 GiB, 3.2 s per step. Plus gradient checkpointing: 22.4 GiB, 4.2 s. Plus bf16 LoRA compute: 16.0 GiB, 3.6 s. Plus encoder checkpointing: 14.4 GiB, 3.6 s. Plus tiled MLP: 10.4 GiB, 3.8 s. Plus the expandable_segments allocator: 10.3 GiB, 3.8 s. An L4 has 24 GB." width="100%">
 </picture>
+
+> **Accuracy numbers need a control (Nov 10-11).** With OpenTSLM's default prompt, the fine-tuned
+> model answered from the per-channel "mean …, std …" text and its encoder stopped passing on the
+> series. Without that text the model does use the series. See
+> [Does the model read the series?](#does-the-model-read-the-series)
 
 ## Research questions
 
@@ -122,13 +127,13 @@ decision. Keeping the released training set and only filtering the test set
 
 ## Results
 
-Measured on November 8, 2026 on one NVIDIA H200 with PyTorch 2.9.1 + CUDA 12.8, Transformers
-4.57.6 and PEFT 0.21.2. The Llama-3.2-1B weights came from the public copy
+Measured on November 8, 10 and 11, 2026 on one NVIDIA H200 with PyTorch 2.9.1 + CUDA 12.8,
+Transformers 4.57.6 and PEFT 0.21.2. The Llama-3.2-1B weights came from the public copy
 [`unsloth/Llama-3.2-1B`](https://huggingface.co/unsloth/Llama-3.2-1B) (same weights; the official
 repository is gated). Memory is `torch.cuda.max_memory_reserved` in GiB at batch 1, as in
-OpenTSLM's script. Throughput numbers are for the H200. CSVs, profiles and training logs are in
-[`results/2026-11-08_h200/`](results/2026-11-08_h200); `make figures` redraws every figure here
-from them.
+OpenTSLM's script. Throughput numbers are for the H200. CSVs, profiles, training logs and
+predictions are in [`results/`](results), one folder per date; `make figures` redraws every
+figure here from them.
 
 ### OpenTSLM's Table 11, reproduced
 
@@ -179,8 +184,9 @@ every LoRA input to fp32, which stores an fp32 copy of each input for the backwa
 LoRA in bf16 (the adapters keep fp32 master weights) removes those copies. Checkpointing the
 time-series encoder and running the MLP over 4,096-token chunks
 ([ALST](https://arxiv.org/abs/2506.13996), [MsT](https://arxiv.org/abs/2407.15892)) remove most of
-the rest. Liger's RMSNorm and SwiGLU kernels were not measured: liger-kernel 0.8.5 needs
-Transformers 5, and we pin 4.57.
+the rest. Liger's RMSNorm, SwiGLU and RoPE kernels (liger-kernel 0.8.4; 0.8.5 needs Transformers 5)
+take another 1.9 GiB off: in the November 10 run the same setting went from 10.8 to 8.9 GiB
+reserved (9.6 to 8.1 allocated), and one window from 4.0 to 3.8 GiB.
 
 <details>
 <summary>Table: reserved and allocated memory and step time on the 10-cycle input</summary>
@@ -205,18 +211,33 @@ backward pass, against rules written before the run:
 | Encoder checkpointing | 0 | 0.22% | ≤ 0.01% / ≤ 1% | pass |
 | Tiled MLP | 0 | 0.18% | ≤ 0.01% / ≤ 1% | pass |
 | bf16 LoRA compute | 0.05% | 1.13% | ≤ 0.5% / ≤ 5% | pass |
+| Liger kernels, with all of the above | 0.07% | 1.33% | ≤ 0.5% / ≤ 5% | pass |
 
 <sub>* Relative L2 error of the encoder, projector and LoRA gradients, against the run without the change.</sub>
 
 On CPU in fp32 the tiled MLP and encoder checkpointing give identical losses and gradients (unit
-test). A 20-step comparison on one repeated batch, with rules also set in advance (0.2% and 1%
-per step), did **not** pass: the first step agrees within 0.05%, but the runs drift apart after a
-few optimizer updates as the loss falls toward zero on the memorized batch. Training curves will
-be compared on real data instead.
+test).
 
-Training is overhead-bound at 330 time-series tokens: about 26 samples/s at batch 8, with the
-main Python process at about 90% CPU and the GPU at 60-100%. Profiling that loop is part of the
-mid-point.
+**Do the switches change what is learned?** Two one-epoch runs (10,768 steps, stages 1-2, same
+seed and data order, checked by a hash of the sample order at every logged step) differ only in
+gradient checkpointing, encoder checkpointing and the tiled MLP. Their loss per 100 steps differs
+by 0.13% (median) and 5.4% (largest), and 98.1% of 2,300 test answers are identical. Peak memory
+at batch 8 is 7.2 GiB with the switches and 35.8 GiB without, so the default training config fits
+a 24 GB GPU.
+
+Two earlier attempts at this check did not work and are kept as negative results. A 20-step
+comparison on one repeated batch drifted after a few optimizer updates. A 600-step comparison of
+the released settings against Technique 1 on real one-window inputs (batch 1) failed its rule
+(77% and 70% of steps within 5%, rule 90%), but so did a pair of mathematically identical
+settings (77%): at batch 1, rounding-level differences already produce that spread, so the test
+cannot separate the two. The released arm peaked at 139.0 GiB on real inputs of up to 5,722 tokens.
+
+**Where the time goes.** A torch.profiler window on the November 8 training config (60 samples
+per token, batch 8, fp32 LoRA) shows the GPU busy 71% of the time with about 6,500 kernels per
+step: 35% of kernel time in matrix multiplies, 29% in copies and casts, 19% in attention and 15%
+in element-wise operations. Data loading takes 3.6 ms per step. bf16 LoRA compute alone raises
+throughput from 26.5 to 33.8 samples/s, so the loop is limited by the GPU, not by Python overhead
+as we first read it.
 
 ### Accuracy preview
 
@@ -243,6 +264,96 @@ yet. Reading the signal improves understanding by 5.8 ROUGE-L points (95% CI +3.
 leaves the other stages unchanged. Wavelet denoising changes nothing measurable: understanding
 −0.3 points (CI −1.3 to +0.6), perception and reasoning McNemar p = 0.77 and 0.38. On perception,
 the question alone is only a few points above always answering "a".
+
+The next section explains the wavelet result: in these runs the answers did not depend on the
+time-series tokens at all, so no change to the tokens could show up.
+
+### Does the model read the series?
+
+A full-epoch model (60 samples per token, all four stages, 14,402 steps) and a question-only
+model with the same settings, on the clean test split (every closed question; 1,000 open
+questions per open stage):
+
+| Stage | Questions | SoftPrompt | Question only | Most frequent option |
+|---|---:|---|---|---|
+| Understanding (ROUGE-L / BLEU-4) | 1,000 | 0.694 / 0.543 | 0.583 / 0.421 | |
+| Perception (accuracy / macro-F1) | 10,493 | 75.6% / 0.670 | 63.9% / 0.308 | 66.0% |
+| Reasoning (accuracy / macro-F1) | 3,684 | 34.0% / 0.276 | 32.7% / 0.165 | 34.6% |
+| Decision (ROUGE-L / BLEU-4) | 1,000 | 0.603 / 0.468 | 0.567 / 0.426 | |
+
+The model beats the question-only baseline, so it uses the signal. To see which part of it, we
+re-evaluated it with the signal of another record of the same stage (`evaluate.py --signal-from`):
+once replacing the series and the per-channel "mean …, std …" text, once replacing the series
+only.
+
+| Stage | Series and statistics text replaced | Series only replaced | Answers unchanged, series only |
+|---|---|---|---:|
+| Understanding (ROUGE-L) | −0.154 [−0.171, −0.136] | −0.001 [−0.005, +0.002] | 92.5% |
+| Perception (accuracy, points) | −22.0 [−23.6, −20.4] | −0.18 [−0.37, 0.00] | 99.2% |
+| Reasoning (accuracy, points) | −4.8 [−22.7, +12.4] | −0.11 [−0.30, 0.00] | 99.6% |
+| Decision (ROUGE-L) | −0.017 [−0.039, +0.001] | −0.002 [−0.007, +0.003] | 91.3% |
+
+<sub>Change against the normal evaluation, 95% intervals from 10,000 resamples of groups of
+questions that share a signal: 1,242 windows for perception, 15 groups of overlapping histories
+for reasoning and decision (hence the wide intervals). The donor record has a different correct
+answer in 47% of perception and 70% of reasoning questions.</sub>
+
+**The answers come from the statistics text.** The reason is in the encoder: after training, the
+encoder and projector emit the same vector whatever the input.
+
+| Encoder + projector | Token change when the window is replaced | Cosine between two windows |
+|---|---:|---:|
+| Freshly initialised | 0.44 | 0.87 |
+| Fine-tuned model above | 0.0003 | 1.0000 |
+| OpenTSLM's released encoders (TSQA and M4 stages, 4 samples per token) | 0.22 and 0.19 | 0.92 and 0.97 |
+
+<sub>`scripts/analysis/encoder_probe.py`, 150 test windows, CPU. Input dependence shrinks about
+four-fold per encoder layer (0.52, 0.41, 0.18, 0.05, 0.013, 0.003, 0.0005).</sub>
+
+Two properties of the setup produce this:
+
+- **The statistics decide the label.** A gradient-boosted classifier on the 66 numbers the prompt
+  states gets 84-97% on six of the seven perception question types (our model: 73-87%), and
+  adding the waveform does not improve it. EngineMT-QA's signals are already standardised over
+  the dataset; z-scoring each window again moves the level, which carries the label, out of the
+  tokens and into the text.
+- **The encoder is trained from scratch together with LoRA.** OpenTSLM first trains the encoder
+  and projector with the LLM frozen (its `curriculum_learning.py` enables LoRA from stage 3 on).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-11_h200/figures/token_change_dark.png">
+  <img src="results/2026-11-11_h200/figures/token_change_light.png" alt="Token change when the series is replaced, over training. Left, 5,000 steps: with the default prompt it falls from 0.24 to 0.03; without the statistics text it stays near 0.5 and ends at 0.54; default prompt with an encoder-only warm-up ends at 0.16; no statistics text with warm-up collapses to 0.04. Right, one epoch: without the statistics text it rises to 0.79; with the default prompt it falls to 0.02 by mid-epoch and recovers to 0.49." width="100%">
+</picture>
+
+A 2x2 experiment (statistics text and per-window z-scoring on or off; encoder and projector
+trained alone for the first 1,500 steps or not) and two one-epoch runs, all on stages 1-2:
+
+- Without the statistics text and the per-window z-scoring the encoder stays alive (token change
+  0.54 after 5,000 steps, 0.79 after one epoch). With the default prompt it collapses within
+  1,000 steps; in the one-epoch run it recovers after step 6,000, but the answers still do not
+  depend on the series.
+- Training the encoder alone first, on the target task, makes the collapse faster, not slower.
+- **Without the statistics text the model reads the series:** replacing only the series lowers
+  understanding ROUGE-L by 0.105 (95% CI 0.076 to 0.134) and changes 51% of the answers. With the
+  default prompt the same swap costs 0.008 (CI −0.002 to +0.018).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-11_h200/figures/series_swap_dark.png">
+  <img src="results/2026-11-11_h200/figures/series_swap_light.png" alt="Points lost when only the series is replaced by another record's, with 95% intervals. Stage 1 ROUGE-L: default prompt, all stages, plus 0.1; default prompt, stages 1-2, plus 0.8; no statistics text, plus 10.5 with interval 7.6 to 13.4. Stage 2 accuracy: plus 0.2, 0.0 and 0.0." width="100%">
+</picture>
+
+**Not shown yet: perception from the tokens alone.** All three one-epoch runs on stages 1-2,
+with or without the text, answer the most frequent option on every perception question type
+(65.2%); the rule written before the run required 70% from the arm with the text, so no verdict
+is drawn. The full model above reached 75.6% with two more stages in its training data and 34%
+more steps; which of the two matters is the next run. In the 5,000-step runs the trained encoders
+separate the perception labels little or no better than fresh ones under a linear probe.
+
+Consequences for this project: memory and time results (Technique 1) are unaffected. Accuracy
+comparisons that change only the tokens (Technique 2, and separate quantization scales for
+time-series tokens in Technique 3) wait for a recipe whose answers depend on the tokens.
+Every evaluation now reports the most-frequent-option and question-only baselines, the
+series-swap control and the token change of the checkpoint.
 
 ### Two problems in the released training path, fixed here
 
@@ -311,6 +422,34 @@ Training configs use `layout: packed` (each answer right after its own prompt) a
 `schedule: epoch` (the learning-rate schedule spans the epoch even when `max_steps` or
 `max_minutes` stops a run early, so two runs cut at the same step are comparable).
 
+**Does the answer depend on the series?** Evaluate once normally and once with another record's
+signal, then compare question by question; intervals resample windows, not questions. The
+encoder probe loads only the encoder and projector and runs on a CPU; `--remote` reads the few
+windows it needs from the Hub instead of the 18.8 GB file.
+
+```bash
+python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml --checkpoint runs/<run>/checkpoint.pt \
+    --closed-per-stage 0 --open-per-stage 1000
+python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml --checkpoint runs/<run>/checkpoint.pt \
+    --closed-per-stage 0 --open-per-stage 1000 --signal-from other_series --out runs/<run>/signal_other_series
+python scripts/analysis/signal_report.py --run runs/<run> --control question_only=runs/<question-only run>
+python scripts/analysis/encoder_probe.py --config configs/train/sp_lora_p60.yaml \
+    --checkpoint runs/<run>/checkpoint.pt --trust-checkpoint --remote --linear-probe
+python scripts/analysis/label_ceiling.py --remote    # what the prompt statistics and the waveform can predict
+python scripts/train.py --config configs/train/sp_lora_p60_notext.yaml   # no statistics text, values as stored
+```
+
+`train_log.csv` has a `token_change` column (near 0: the encoder ignores its input) and an
+`order_hash` column (equal hashes: the same samples in the same order). `scripts/compare_runs.py`
+compares loss curves, paired accuracy and the answers of two engines against tolerances fixed in
+the script.
+
+**Serving.** `scripts/merge_lora.py` writes the fine-tuned language model as a Hugging Face
+folder, `scripts/export_embeds.py` builds test prompts as input embeddings, and
+`scripts/bench_latency.py` sends them to an SGLang server. On 700 test questions SGLang 0.5.23
+and PyTorch chose the same option on 99.2% of the closed questions and scored ROUGE-L 0.630
+against 0.624 on the open ones.
+
 **Profiling.** One run of a memory config, with a torch.profiler trace and a CUDA memory
 snapshot (view at [pytorch.org/memory_viz](https://pytorch.org/memory_viz)):
 
@@ -337,12 +476,13 @@ efficient-tslm/
 ├── data/splits/           # released clean split (the signals are downloaded, not committed)
 ├── results/               # measured CSVs, logs and figures, one folder per date
 ├── scripts/               # entry points: download, split, memory sweep, train, evaluate, figures
+│   └── analysis/          # signal-use report, encoder probe, label ceilings
 ├── src/efficient_tslm/
-│   ├── data/              # EngineMT-QA reader, clean split, wavelet denoising, synthetic inputs
+│   ├── data/              # EngineMT-QA reader (local or by range request), clean split, denoising
 │   ├── models/            # EfficientSoftPrompt: the released model plus the T1/T2 switches
 │   ├── profiling/         # peak memory and step time; analytical memory estimate
 │   ├── train/             # learning-rate schedule
-│   └── eval/              # accuracy and macro-F1 (closed), BLEU-4 and ROUGE-L (open)
+│   └── eval/              # metrics, question selection, paired comparisons, token-change probe
 ├── tests/                 # CPU unit tests with a tiny random Llama
 └── third_party/opentslm/  # OpenTSLM SoftPrompt code, unchanged, MIT (see NOTICE.txt)
 ```
@@ -352,8 +492,8 @@ efficient-tslm/
 | Date | Milestone | Status |
 |---|---|---|
 | Sat Nov 7 | Data pipeline and clean split; metrics; ITFormer and question-only baselines; released-code memory reproduced | done except the ITFormer re-run |
-| Fri Nov 13 | Mid-point: profile of the released code; Technique 1 from 1k to 16k tokens; LoRA on the clean split | measured on an H200; L4 repeat and LoRA run pending |
-| Sun Nov 22 | Technique 2 (both arms at 330 tokens) and the 10-cycle test; learning-rate sweeps for both methods | planned |
+| Fri Nov 13 | Mid-point: profile of the released code; Technique 1 from 1k to 16k tokens; LoRA on the clean split | measured on an H200, including a full-epoch LoRA run; L4 repeat pending |
+| Sun Nov 22 | Technique 2 (both arms at 330 tokens) and the 10-cycle test; learning-rate sweeps for both methods | waits for a recipe whose answers depend on the series (see Results) |
 | Sun Nov 29 | Final runs with three seeds, including both Technique 2 arms; first 8-bit and 4-bit models | planned |
 | Sun Dec 6 | Separate time-series scales; SGLang latency; Jetson Orin projection | planned |
 | Fri Dec 11 | Report (IEEE format) and code; presentation Dec 17-23 | planned |
@@ -362,8 +502,9 @@ efficient-tslm/
 
 A Google Cloud L4 (24 GB) for every before/after comparison, always the same machine; a 48 or
 80 GB GPU on Columbia's Insomnia cluster for the baseline above 1k tokens and for parallel
-sweeps. PyTorch 2.9, Transformers 4.57 and PEFT 0.18 or newer, Liger-Kernel, PyWavelets and
-llm-compressor. We serve with [SGLang](https://github.com/sgl-project/sglang) because it accepts
+sweeps. PyTorch 2.9, Transformers 4.57 and PEFT 0.18 or newer, Liger-Kernel below 0.8.5,
+PyWavelets and llm-compressor. SGLang 0.5.23 pins newer PyTorch and Transformers, so it gets its
+own environment. We serve with [SGLang](https://github.com/sgl-project/sglang) because it accepts
 input embeddings, loads llm-compressor's formats, profiles prefill and decode separately, and has
 an official Jetson Orin guide.
 

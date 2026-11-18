@@ -122,7 +122,14 @@ class WindowReader:
 
 
 class EngineMTQADataset(Dataset):
-    """Samples in the dict format that OpenTSLMSP.compute_loss / generate expect."""
+    """Samples in the dict format that OpenTSLMSP.compute_loss / generate expect.
+
+    ``stats_text`` writes each channel's mean and std into its label, as OpenTSLM does;
+    ``normalize="window"`` z-scores each channel over the input window (OpenTSLM), ``"none"``
+    passes the values as stored (EngineMT-QA's signals are already standardised over the
+    dataset). Without the text and without per-window scaling, level and shape both reach the
+    model only through the time-series tokens.
+    """
 
     def __init__(
         self,
@@ -132,14 +139,20 @@ class EngineMTQADataset(Dataset):
         use_signal: bool = True,
         denoise: dict | None = None,
         eos_token: str = "",
+        stats_text: bool = True,
+        normalize: str = "window",
     ):
         if use_signal and h5_path is None:
             raise ValueError("h5_path is required when use_signal is True")
+        if normalize not in ("window", "none"):
+            raise ValueError(f"normalize must be 'window' or 'none', got {normalize!r}")
         self.pairs = pairs
         self.reader = WindowReader(h5_path) if use_signal else None
         self.use_signal = use_signal
         self.denoise = denoise
         self.eos_token = eos_token
+        self.stats_text = stats_text
+        self.normalize = normalize
 
     def __len__(self) -> int:
         return len(self.pairs)
@@ -181,11 +194,23 @@ class EngineMTQADataset(Dataset):
         for c in range(window.shape[1]):
             s = window[:, c].astype(np.float64)
             mean, std = float(s.mean()), float(s.std())
-            series.append((s - mean) / std if std > 1e-8 else s - mean)
-            texts.append(f"Channel {c + 1}, mean {mean:.4f}, std {std:.4f}:")
+            if self.normalize == "window":
+                s = (s - mean) / std if std > 1e-8 else s - mean
+            series.append(s)
+            texts.append(f"Channel {c + 1}, mean {mean:.4f}, std {std:.4f}:" if self.stats_text else f"Channel {c + 1}:")
         sample["time_series_text"] = texts
         sample["time_series"] = torch.as_tensor(np.stack(series), dtype=torch.float32)
         return sample
+
+
+def dataset_from_config(pairs: list[QAPair], data: dict, eos_token: str = "") -> EngineMTQADataset:
+    """The dataset a ``data:`` config section describes (signal file, denoising, prompt options)."""
+    use_signal = bool(data.get("use_signal", True))
+    return EngineMTQADataset(
+        pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,
+        use_signal=use_signal, denoise=data.get("denoise"), eos_token=eos_token,
+        stats_text=bool(data.get("stats_text", True)), normalize=str(data.get("normalize", "window")),
+    )
 
 
 def collate(batch: list[dict]) -> list[dict]:

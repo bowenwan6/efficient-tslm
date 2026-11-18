@@ -1,0 +1,43 @@
+{
+ "config": "sp_lora_p4",
+ "checkpoint": "hf://OpenTSLM/llama-3.2-1b-m4-sp/model_checkpoint.pt",
+ "normalize": "window",
+ "windows": 150,
+ "fresh": {
+  "token_change": 0.45453,
+  "cosine": 0.8501,
+  "token_norm": 15.588,
+  "by_layer": {
+   "patch embedding with positions": 0.52259,
+   "encoder layer 1": 0.51396,
+   "encoder layer 2": 0.50418,
+   "encoder layer 3": 0.49342,
+   "encoder layer 4": 0.48183,
+   "encoder layer 5": 0.46908,
+   "encoder layer 6": 0.45429
+  }
+ },
+ "trained": {
+  "token_change": 0.18666,
+  "cosine": 0.97158,
+  "token_norm": 7.99,
+  "by_layer": {
+   "patch embedding with positions": 0.58018,
+   "encoder layer 1": 0.7275,
+   "encoder layer 2": 0.86564,
+   "encoder layer 3": 0.76247,
+   "encoder layer 4": 0.68987,
+   "encoder layer 5": 0.46198,
+   "encoder layer 6": 0.2831
+  }
+ },
+ "env": {
+  "time_utc": "2026-11-12T05:37:08+00:00",
+  "python": "3.12.4",
+  "torch": "2.9.1",
+  "transformers": "4.57.6",
+  "cuda": null,
+  "git_commit": "cb205eb-dirty",
+  "peft": "0.21.2"
+ }
+}

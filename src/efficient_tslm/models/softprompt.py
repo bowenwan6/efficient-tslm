@@ -35,6 +35,7 @@ from opentslm.model.llm.TimeSeriesLLM import TimeSeriesLLM
 from opentslm.model.projector.MLPProjector import MLPProjector
 from opentslm.model_config import ENCODER_OUTPUT_DIM
 from torch.nn.utils.rnn import pad_sequence
+from torch.profiler import record_function
 from torch.utils.checkpoint import checkpoint
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -231,32 +232,40 @@ class EfficientSoftPrompt(OpenTSLMSP):
             return super().compute_loss(batch)
 
         build = self._inputs_with_answers if self.layout == "released" else self._packed_inputs
-        inputs_embeds, attention_mask, labels = build(batch)
+        # The record_function ranges name the phases in a torch.profiler trace; they cost
+        # nothing when no profiler is running.
+        with record_function("assemble_inputs"):
+            inputs_embeds, attention_mask, labels = build(batch)
         if self.loss_mode == "full":
-            return self.llm(
-                inputs_embeds=inputs_embeds, attention_mask=attention_mask, labels=labels, return_dict=True
-            ).loss
+            with record_function("llm_forward"):
+                return self.llm(
+                    inputs_embeds=inputs_embeds, attention_mask=attention_mask, labels=labels,
+                    return_dict=True,
+                ).loss
         backbone, lm_head = self._backbone_and_head()
-        hidden = backbone(
-            inputs_embeds=inputs_embeds, attention_mask=attention_mask, use_cache=False
-        ).last_hidden_state
+        with record_function("llm_forward"):
+            hidden = backbone(
+                inputs_embeds=inputs_embeds, attention_mask=attention_mask, use_cache=False
+            ).last_hidden_state
         # position t predicts token t + 1, as in transformers' causal LM loss
         shift_hidden = hidden[:, :-1, :]
         shift_labels = labels[:, 1:]
 
         if self.loss_mode == "answer_only":
-            keep = shift_labels != -100
-            logits = lm_head(shift_hidden[keep]).float()
-            return F.cross_entropy(logits, shift_labels[keep])
+            with record_function("loss"):
+                keep = shift_labels != -100
+                logits = lm_head(shift_hidden[keep]).float()
+                return F.cross_entropy(logits, shift_labels[keep])
 
         from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
 
         loss_fn = LigerFusedLinearCrossEntropyLoss(ignore_index=-100)
-        return loss_fn(
-            lm_head.weight,
-            shift_hidden.reshape(-1, shift_hidden.size(-1)),
-            shift_labels.reshape(-1),
-        )
+        with record_function("loss"):
+            return loss_fn(
+                lm_head.weight,
+                shift_hidden.reshape(-1, shift_hidden.size(-1)),
+                shift_labels.reshape(-1),
+            )
 
     # ------------------------------------------------------------------ inference
     @torch.no_grad()
