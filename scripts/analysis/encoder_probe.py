@@ -15,7 +15,9 @@ report gives, for the checkpoint and for a freshly initialised encoder + project
 
 ``--linear-probe`` also fits logistic regressions for the stage-2 labels on the encoder output
 (mean over positions), on a fresh encoder's output, on the per-channel level of the prepared
-input and on the prompt's statistics: what a linear reader could get from each.
+input and on the prompt's statistics: what a linear reader could get from each. It also reports
+how well each channel's own mean and std can be read off its tokens (ridge regression, R^2): near
+1 means the level is in the tokens, near 0 means the tokens do not carry it.
 
 ``--checkpoint`` may be a file or ``hf://<owner>/<repo>/<path in repo>`` (read into memory with
 the local Hugging Face login). ``--remote`` reads the windows from the Hub instead of ``data.root``.
@@ -188,6 +190,26 @@ def main() -> None:
                 entry[name] = round(float((clf.predict(f[[row[w] for w in wte]]) == yte).mean()), 3)
             table[qt] = entry
         report["linear_probe"] = table
+
+        # can each channel's own mean and std be read off its tokens? (ridge regression, R^2 on test windows)
+        from sklearn.linear_model import Ridge
+
+        train_rows = [row[w] for w in windows if w not in set(test_windows)]
+        test_rows = [row[w] for w in test_windows]
+        targets = {"mean": raw.mean(1), "std": raw.std(1)}                      # [W, channels]
+        stat_probe = {}
+        for name in ("fresh", "trained"):
+            if name not in feats:
+                continue
+            per_channel = feats[name].reshape(len(windows), raw.shape[2], -1)    # [W, channels, dim]
+            entry = {}
+            for target, y in targets.items():
+                reg = make_pipeline(StandardScaler(), Ridge(alpha=1.0))
+                reg.fit(per_channel[train_rows].reshape(-1, per_channel.shape[-1]), y[train_rows].ravel())
+                entry[f"r2_{target}"] = round(float(reg.score(
+                    per_channel[test_rows].reshape(-1, per_channel.shape[-1]), y[test_rows].ravel())), 4)
+            stat_probe[name] = entry
+        report["statistics_from_tokens"] = stat_probe
 
     report["env"] = env_info()
     text = json.dumps(report, indent=1)
