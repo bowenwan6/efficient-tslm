@@ -349,8 +349,8 @@ trained alone for the first 1,500 steps or not) and two one-epoch runs, all on s
 
 ### Where the series is lost
 
-Eleven models on November 18, each trained on all four stages for one epoch (14,402 steps)
-unless noted, each evaluated on the same 3,000 closed and 500 open questions per stage, normally
+Eleven models, ten trained on November 18 and the starter above, each trained on all four
+stages for one epoch (14,402 steps) unless noted, each evaluated on the same 3,000 closed and 500 open questions per stage, normally
 and with only the series replaced by another record's. The rule was fixed before the runs: a
 model reads the series on perception questions if the swap changes at least 20% of its answers.
 
