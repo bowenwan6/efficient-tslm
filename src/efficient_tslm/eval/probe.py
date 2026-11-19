@@ -14,6 +14,8 @@ def token_change(model, series: torch.Tensor) -> float:
     encoder gives about 0.5; a value near 0 means the encoder ignores its input, and the
     language model then cannot use the series whatever it does with the tokens.
     """
+    if hasattr(model, "token_change"):  # a model without encoder + projector brings its own
+        return model.token_change(series)
     n, c, length = series.shape
     tokens = model.projector(model.encoder(series.reshape(n * c, length).to(model.device))).float()
     tokens = tokens.reshape(n, c, *tokens.shape[1:])

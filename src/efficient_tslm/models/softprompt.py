@@ -130,6 +130,27 @@ class EfficientSoftPrompt(OpenTSLMSP):
             if hasattr(module, "cast_input_dtype_enabled"):
                 module.cast_input_dtype_enabled = not self.bf16_compute
 
+    def reinit_position_embedding(self, std: float) -> None:
+        """Redraw the encoder's position embedding with standard deviation ``std``. The released
+        code draws it with std 1, larger than the patch content it is added to (about 0.6 for
+        z-scored input at 60 samples per patch); 0 starts without positions."""
+        with torch.no_grad():
+            if std > 0:
+                self.encoder.pos_embed.normal_(0.0, std)
+            else:
+                self.encoder.pos_embed.zero_()
+
+    def set_token_norm(self, target: float | None) -> None:
+        """Rescale every time-series token to L2 norm ``target`` before it enters the language
+        model (``None``: as the projector gives them, about 15-23 against about 0.9 for a text
+        embedding). The direction of a token is kept; only its length is fixed."""
+        if getattr(self, "_token_norm_hook", None) is not None:
+            self._token_norm_hook.remove()
+        self._token_norm_hook = None
+        if target is not None:
+            self._token_norm_hook = self.projector.register_forward_hook(
+                lambda m, a, out: out * (target / out.float().norm(dim=-1, keepdim=True).clamp_min(1e-6)).to(out.dtype))
+
     def set_encoder_checkpointing(self, enabled: bool) -> None:
         """Recompute each of the encoder's transformer layers in the backward pass."""
         for layer in self.encoder.encoder.layers:
@@ -155,6 +176,52 @@ class EfficientSoftPrompt(OpenTSLMSP):
             rope=True, rms_norm=True, swiglu=True, cross_entropy=False,
             fused_linear_cross_entropy=False, model=model,
         )
+
+    # ------------------------------------------------------------------ input-token quantization
+    @torch.no_grad()
+    def series_token_range(self, batches: list[list[dict]]) -> tuple[float, float]:
+        """Smallest and largest value of the projected time-series tokens over calibration batches."""
+        low, high = float("inf"), float("-inf")
+        seen = []
+        handle = self.projector.register_forward_hook(lambda m, a, out: seen.append(out.detach().float()))
+        try:
+            for batch in batches:
+                self.pad_and_apply_batch(batch)
+        finally:
+            handle.remove()
+        for t in seen:
+            low, high = min(low, float(t.min())), max(high, float(t.max()))
+        return low, high
+
+    def set_token_quantization(
+        self, bits: int | None, mode: str = "series", series_range: tuple[float, float] | None = None
+    ) -> dict | None:
+        """Quantize what enters the language model to ``bits`` bits with fixed ranges.
+
+        ``series``: only the time-series tokens (the projector output), over ``series_range``.
+        ``separate``: time-series tokens over ``series_range`` and text embeddings over the range
+        of the embedding matrix, each with its own scale. ``shared``: both over the union of the
+        two ranges, i.e. one scale for the whole input. ``bits=None`` removes the quantizers.
+        Returns the ranges in use."""
+        for handle in getattr(self, "_quant_hooks", []):
+            handle.remove()
+        self._quant_hooks = []
+        if bits is None:
+            return None
+        if mode not in ("series", "separate", "shared"):
+            raise ValueError(f"mode must be series, separate or shared, got {mode!r}")
+        if series_range is None:
+            raise ValueError("series_range is required: calibrate it with series_token_range()")
+        weight = self.llm.get_input_embeddings().weight
+        text_range = (float(weight.min()), float(weight.max()))
+        if mode == "shared":
+            series_range = text_range = (min(series_range[0], text_range[0]), max(series_range[1], text_range[1]))
+        self._quant_hooks.append(self.projector.register_forward_hook(
+            lambda m, a, out: fake_quant(out, series_range[0], series_range[1], bits)))
+        if mode != "series":
+            self._quant_hooks.append(self.llm.get_input_embeddings().register_forward_hook(
+                lambda m, a, out: fake_quant(out, text_range[0], text_range[1], bits)))
+        return {"bits": bits, "mode": mode, "series_range": list(series_range), "text_range": list(text_range)}
 
     def _compute_context(self):
         if self.bf16_compute and str(self.device).startswith("cuda"):
@@ -285,14 +352,28 @@ class EfficientSoftPrompt(OpenTSLMSP):
             left_embeds[i, length - n :] = embeds[i, :n]
             left_mask[i, length - n :] = 1
         generate_kwargs.setdefault("do_sample", False)
-        ids = self.llm.generate(
-            inputs_embeds=left_embeds,
-            attention_mask=left_mask,
-            max_new_tokens=max_new_tokens,
-            pad_token_id=self.tokenizer.pad_token_id,
-            **generate_kwargs,
-        )
+        # with bf16_compute the LoRA layers no longer cast their input, so generation needs the
+        # same autocast as the training step
+        with self._compute_context():
+            ids = self.llm.generate(
+                inputs_embeds=left_embeds,
+                attention_mask=left_mask,
+                max_new_tokens=max_new_tokens,
+                pad_token_id=self.tokenizer.pad_token_id,
+                **generate_kwargs,
+            )
         return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
+
+
+def fake_quant(x: torch.Tensor, low: float, high: float, bits: int) -> torch.Tensor:
+    """Uniform quantization of ``x`` to ``2**bits`` levels between ``low`` and ``high`` (values
+    outside are clipped), returned in the dtype of ``x``."""
+    if high <= low:
+        return x
+    steps = 2**bits - 1
+    scale = (high - low) / steps
+    q = torch.round((x.float().clamp(low, high) - low) / scale)
+    return (q * scale + low).to(x.dtype)
 
 
 def _checkpointed(fn, *args, **kwargs):
@@ -306,8 +387,13 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
-    encoder_checkpointing, liger, tiled_mlp_chunk.
+    encoder_checkpointing, liger, tiled_mlp_chunk. ``type: flamingo`` builds the Flamingo model
+    instead (models/flamingo.py, its own keys).
     """
+    if cfg.get("type", "softprompt") == "flamingo":
+        from efficient_tslm.models.flamingo import build_flamingo  # needs the "flamingo" extra
+
+        return build_flamingo(cfg, device)
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
         device,
@@ -332,4 +418,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
         model.set_tiled_mlp(int(cfg["tiled_mlp_chunk"]))
     model.set_encoder_checkpointing(bool(cfg.get("encoder_checkpointing", False)))
     model.set_bf16_compute(bool(cfg.get("bf16_compute", False)))
+    if cfg.get("pos_init_std") is not None:
+        model.reinit_position_embedding(float(cfg["pos_init_std"]))
+    if cfg.get("token_norm") is not None:
+        model.set_token_norm(float(cfg["token_norm"]))
     return model

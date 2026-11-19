@@ -1,0 +1,33 @@
+# OpenTSLM-Flamingo (models/flamingo.py) on EngineMT-QA, with the released choices:
+#   - patch size 4 (150 patch tokens per channel, 4,950 per input) into a perceiver with 64
+#     latents (6 layers, 8 heads; fixed by OpenFlamingo), one set of latents for all 33 channels;
+#   - a gated cross-attention block in front of every decoder layer (cross_attn_every_n_layers 1);
+#   - trained: patch tokenizer, perceiver, gated blocks, input embeddings. No LoRA; the lora,
+#     loss, layout and memory-switch keys of base.yaml do not apply to this model;
+#   - one learning rate for all of it, 2e-4 (lr_base in OpenTSLM's curriculum_learning.py; here
+#     train.lr_encoder), weight decay 0.1 on the gated blocks and 0 elsewhere, gradient clip 1.0,
+#     3% warm-up. lr_projector, lr_lora and train.weight_decay are not used;
+#   - data as OpenTSLM prepares it for both of its models: each channel z-scored over the input
+#     (normalize: window) with its mean and std written in the prompt (stats_text: true).
+# Not from the release: batch size 8 (released default 4), sdpa attention and bf16 autocast for
+# speed (weights stay fp32; set model.bf16_compute=false for the released fp32 arithmetic).
+# media_chunks: per_series is the released prompt, where only the first channel's line has
+# learned cross-attention and every later position reads the average of the latents; "single"
+# writes one <image> marker in front of all channel lines (see models/flamingo.py).
+inherit: base.yaml
+name: flamingo
+model:
+  type: flamingo
+  patch_size: 4
+  max_patches: 1024
+  bf16_compute: true
+  flamingo:
+    cross_attn_every_n_layers: 1
+    freeze_lm_embeddings: false
+    media_chunks: per_series
+    weight_decay_gated: 0.1
+data:
+  stats_text: true
+  normalize: window
+train:
+  lr_encoder: 2.0e-4

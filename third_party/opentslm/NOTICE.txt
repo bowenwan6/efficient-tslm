@@ -1,15 +1,20 @@
-OpenTSLM SoftPrompt subset
-==========================
+OpenTSLM model subset
+=====================
 
 Source:   https://github.com/OpenTSLM/OpenTSLM
 Commit:   2968f4b891baab4307f7e9d0043e87677b593a30 (2026-07-17)
 License:  MIT, see LICENSE.txt. Copyright 2025 Stanford University, ETH Zurich, and the
           OpenTSLM authors.
 
-The files under opentslm/ are copied unchanged, except opentslm/__init__.py, which no longer
-imports the Flamingo model (that import pulls in open-flamingo and open_clip, which the
-SoftPrompt model does not use).
+The files under opentslm/ are copied unchanged, except opentslm/__init__.py, which imports
+neither model (the upstream file imports the Flamingo model for every user, and with it
+open_flamingo).
 
-This copy is the "released code" baseline for Technique 1. Every change we make lives in
-src/efficient_tslm/models/softprompt.py, so the baseline can always be compared with the
-original.
+Both released models are here: SoftPrompt (model/llm/OpenTSLMSP.py) and Flamingo
+(model/llm/OpenTSLMFlamingo.py, model/llm/TimeSeriesFlamingoWithTrainableEncoder.py,
+model/encoder/CNNTokenizer.py). The Flamingo model needs the OpenFlamingo model code vendored
+under third_party/open_flamingo and the "flamingo" extra of pyproject.toml.
+
+This copy is the "released code" baseline. Every change we make lives in
+src/efficient_tslm/models/ (softprompt.py, flamingo.py), so the baseline can always be
+compared with the original.

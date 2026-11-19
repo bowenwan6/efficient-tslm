@@ -1,0 +1,12 @@
+# The default prompt (statistics text, per-window z-scoring) with the encoder's position embedding
+# started at std 0.02 instead of 1.0. With std 1.0 the encoder's output stops depending on its
+# input within a few thousand steps; with 0.02 it does not (token_change 0.71 against 0.03 at
+# step 5,000, stages 1-2).
+inherit: base.yaml
+name: sp_lora_p60_pos002
+model:
+  gradient_checkpointing: true
+  encoder_checkpointing: true
+  tiled_mlp_chunk: 4096
+  bf16_compute: true
+  pos_init_std: 0.02

@@ -10,6 +10,8 @@ Writes
     <results>/figures/accuracy_effects_{light,dark}.png  paired accuracy differences with 95% intervals
     <signal-results>/figures/token_change_{light,dark}.png  how much the tokens depend on the input, over training
     <signal-results>/figures/series_swap_{light,dark}.png   score lost when only the series is replaced
+    <flow-results>/figures/attention_flow_{light,dark}.png     attention to the series tokens and the answer probe, per layer
+    <flow-results>/figures/position_ablation_{light,dark}.png  token change with the position embedding started small
 
 Memory values come from the memory_sweep CSVs in <results>/memory; when a run and an input were
 measured more than once, the latest CSV wins. Accuracy differences are paired over the same test
@@ -503,6 +505,109 @@ def fig_series_swap(starter: Path, results: Path, theme: Theme, out: Path) -> No
     _save(fig, out)
 
 
+# --------------------------------------------------------------------------- where the series is lost
+
+FLOW_RUNS = (  # flow file, label, has the statistics text, line style
+    ("untrained_notext", "untrained", False, (0, (1.5, 2.5))),
+    ("starter_p60", "statistics text (default prompt)", True, "-"),
+    ("P2_pos002_full", "statistics text, position std 0.02", True, (0, (5, 2.5))),
+    ("A_notext", "no statistics text", False, "-"),
+    ("N_notext_norm", "no text, token norm 0.92", False, (0, (5, 2.5))),
+)
+
+
+def fig_attention_flow(results: Path, theme: Theme, out: Path) -> None:
+    """Attention of the answer position to the time-series tokens, and what a linear probe
+    reads there, per layer, for the perception stage."""
+    flows = {run: json.loads((results / "flow" / f"{run}.json").read_text()) for run, *_ in FLOW_RUNS}
+    series = flows["starter_p60"]["kinds"].index("series")
+    fig = _figure(4.5, theme)
+    fw, fh = fig.get_size_inches()
+    handles = []
+    for pi in range(2):
+        left = 0.62 + pi * 4.33
+        ax = _axes(fig, theme, left=left, bottom=0.62, width=3.5, top=1.72)
+        ax.grid(axis="y", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        for run, label, text, style in FLOW_RUNS:
+            d = flows[run]
+            if pi == 0:
+                y = [100 * row[series] for row in d["attention"]["2"]["answer_to_by_layer"]]
+                x = range(1, len(y) + 1)
+            else:
+                y = [100 * v for v in d["probes"]["stage2_answer_at_answer_position"]["accuracy_by_layer"]]
+                x = range(len(y))
+            color = theme.ink2 if run.startswith("untrained") else (theme.neutral if text else theme.accent)
+            ax.plot(x, y, color=color, lw=2 * PX, ls=style, solid_capstyle="round", zorder=3)
+            if pi == 0:
+                handles.append(Line2D([], [], color=color, lw=2 * PX, ls=style, label=label))
+        if pi == 0:
+            ax.set_yscale("log")
+            ax.set_ylim(0.08, 70)
+            ax.set_yticks([0.1, 1, 10, 50], ["0.1%", "1%", "10%", "50%"])
+            ax.set_xticks([1, 4, 8, 12, 16])
+            ax.set_xlabel("decoder layer", color=theme.ink2, fontsize=8.5, labelpad=5)
+            title = "Attention from the answer position to the series tokens"
+        else:
+            majority = 100 * flows["starter_p60"]["probes"]["stage2_answer_at_answer_position"]["most_frequent_answer_per_type"]
+            ax.axhline(majority, color=theme.ink2, lw=PX, ls=(0, (1.5, 2.5)), zorder=1.5)
+            ax.text(0.2, majority + 0.5, "most frequent answer", fontsize=8, color=theme.ink2, va="bottom", bbox=_mask(theme))
+            ax.set_ylim(55, 80)
+            ax.set_yticks([55, 60, 65, 70, 75, 80], ["55%", "60%", "65%", "70%", "75%", "80%"])
+            ax.set_xticks([0, 4, 8, 12, 16])
+            ax.set_xlabel("hidden state after layer (0: input)", color=theme.ink2, fontsize=8.5, labelpad=5)
+            title = "Answer read off the answer position by a linear probe"
+        fig.text(left / fw, 1 - 1.5 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold", color=theme.ink)
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.2 / fw, 1 - 0.86 / fh), ncol=3, frameon=False,
+               fontsize=8.5, labelcolor=theme.ink, handlelength=2.6, columnspacing=1.6)
+    _title(fig, theme, "Trained models stop attending to the time-series tokens",
+           "Perception questions (stage 2). Training lowers the attention the answer position gives to the "
+           "time-series tokens from up to 45% to a few percent,\nwith or without the statistics text. The answer "
+           "becomes readable at the answer position only when the text is there.")
+    _save(fig, out)
+
+
+def fig_position_ablation(baseline: Path, results: Path, theme: Theme, out: Path) -> None:
+    """Token change over training with the position embedding started at std 1.0 and at 0.02."""
+    fig = _figure(4.1, theme)
+    fw, fh = fig.get_size_inches()
+    panels = (
+        ("Stages 1-2, 5,000 steps", 5000,
+         ((baseline / "train", "x0_text_window", "std 1.0", theme.neutral),
+          (results / "train", "P1_pos002_5000steps", "std 0.02", theme.accent))),
+        ("All four stages, 14,402 steps", 14402,
+         ((results / "train", "P2_pos002_full", "std 0.02", theme.accent),)),
+    )
+    for pi, (title, last, runs) in enumerate(panels):
+        left = 0.62 + pi * 4.33
+        ax = _axes(fig, theme, left=left, bottom=0.62, width=2.25, top=1.45)
+        ax.set_xlim(0, last)
+        ax.set_ylim(0, 0.9)
+        ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8])
+        ax.set_xticks([0, last // 2, last], ["0", f"{last // 2:,}", f"{last:,}"])
+        ax.grid(axis="y", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.axhline(0.10, color=theme.ink2, lw=PX, ls=(0, (1.5, 2.5)), zorder=1.5)
+        ax.set_xlabel("optimizer step", color=theme.ink2, fontsize=8.5, labelpad=5)
+        if pi == 0:
+            ax.set_ylabel("token change when the series is replaced", color=theme.ink2, fontsize=8.5, labelpad=8)
+        fig.text(left / fw, 1 - 1.17 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold", color=theme.ink)
+        for folder, run, label, color in runs:
+            steps, value = _token_change(folder, run)
+            ax.plot(steps, value, color=color, lw=2 * PX, solid_capstyle="round", zorder=3)
+            ax.text(last * 1.03, value[-1], f"{label}  {value[-1]:.2f}", ha="left", va="center", fontsize=8.5,
+                    color=theme.ink if color == theme.accent else theme.ink2, clip_on=False)
+        if pi == 1:
+            ax.plot([last], [0.0003], marker="o", ms=4, color=theme.neutral, clip_on=False, zorder=4)
+            ax.text(last * 1.03, 0.03, "std 1.0  0.0003", ha="left", va="center", fontsize=8.5,
+                    color=theme.ink2, clip_on=False)
+    _title(fig, theme, "The position embedding's starting size decides whether the encoder collapses",
+           "Default prompt (statistics text, per-window z-scoring). The encoder adds a position embedding of "
+           "std 1.0 to patch content of about 0.57;\nstarted at 0.02 instead, its output keeps depending on the "
+           "input. Below the dotted line (0.10) it counts as collapsed.")
+    _save(fig, out)
+
+
 # --------------------------------------------------------------------------- pipeline
 
 
@@ -600,6 +705,7 @@ def main() -> None:
     ap.add_argument("--assets", default="assets")
     ap.add_argument("--starter-results", default="results/2026-11-10_h200")
     ap.add_argument("--signal-results", default="results/2026-11-11_h200")
+    ap.add_argument("--flow-results", default="results/2026-11-18_h200")
     args = ap.parse_args()
     results, assets = ROOT / args.results, ROOT / args.assets
     _style()
@@ -621,6 +727,10 @@ def main() -> None:
         if (signal / "train").is_dir():
             fig_token_change(signal, theme, signal / "figures" / f"token_change_{theme.name}.png")
             fig_series_swap(starter, signal, theme, signal / "figures" / f"series_swap_{theme.name}.png")
+        flow = ROOT / args.flow_results
+        if (flow / "flow").is_dir():
+            fig_attention_flow(flow, theme, flow / "figures" / f"attention_flow_{theme.name}.png")
+            fig_position_ablation(signal, flow, theme, flow / "figures" / f"position_ablation_{theme.name}.png")
 
 
 if __name__ == "__main__":

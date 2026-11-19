@@ -3,5 +3,6 @@
 #
 # SPDX-License-Identifier: MIT
 #
-# Trimmed for this repository. The upstream file imports the Flamingo model, which needs
-# open-flamingo and open_clip; only the SoftPrompt model is vendored here.
+# Trimmed for this repository. The upstream file imports the Flamingo model for every user,
+# and with it open_flamingo; here each model is imported from its own module
+# (opentslm.model.llm.OpenTSLMSP, opentslm.model.llm.OpenTSLMFlamingo).

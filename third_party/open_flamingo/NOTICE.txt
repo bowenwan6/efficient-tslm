@@ -1,0 +1,18 @@
+OpenFlamingo model subset
+=========================
+
+Source:   https://github.com/mlfoundations/open_flamingo
+Commit:   655f693fbfa04cd6e9a987d960654624d48917cf (2023-10-11), package version 2.0.1
+License:  MIT, see LICENSE.txt. Copyright 2023 the OpenFlamingo authors.
+
+Vendored files, copied unchanged: open_flamingo/src/flamingo.py, flamingo_lm.py, helpers.py,
+utils.py and the empty src/__init__.py. open_flamingo/__init__.py is trimmed: it no longer
+imports src/factory.py, which needs open_clip. The training, evaluation and factory code of
+the package is not included.
+
+Why a copy and not the PyPI package: OpenTSLM's Flamingo model (third_party/opentslm) is
+written against the 2.x interface (Flamingo.__init__ takes gradient_checkpointing,
+Flamingo.generate takes keyword arguments, the vision encoder is called directly). The PyPI
+release 2.0.1 pins torch==2.0.1 and pulls open_clip; OpenTSLM's own lock file therefore
+resolves to release 0.0.2, whose interface its code does not match. The two extra packages
+the vendored files import are einops and einops-exts (the "flamingo" extra in pyproject.toml).

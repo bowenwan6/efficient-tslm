@@ -93,3 +93,86 @@ def test_read_jsonl_plain_or_gzip(tmp_path):
     with gzip.open(tmp_path / "predictions.jsonl.gz", "wt") as f:
         f.write("\n".join(json.dumps(r) for r in rows) + "\n")
     assert read_jsonl(tmp_path / "predictions.jsonl") == rows == read_jsonl(tmp_path / "predictions.jsonl.gz")
+
+
+def test_statistics_text_dropout_is_per_sample_and_training_only(toy):
+    root, _, pairs = toy
+    cfg = {"root": str(root), "normalize": "none", "stats_text_dropout": 0.5}
+    train = dataset_from_config(pairs, cfg, train=True)
+    shown = [train[i]["stats_text_shown"] for i in range(len(train))]
+    assert 0 < sum(shown) < len(shown)                                   # some with, some without
+    assert shown == [train[i]["stats_text_shown"] for i in range(len(train))]   # the same choice every time
+    assert all(("mean" in train[i]["time_series_text"][0]) == shown[i] for i in range(len(train)))
+    evaluation = dataset_from_config(pairs, cfg)                          # evaluation ignores the dropout
+    assert all(evaluation[i]["stats_text_shown"] for i in range(len(evaluation)))
+    other_seed = dataset_from_config(pairs, cfg, train=True, seed=1)
+    assert [other_seed[i]["stats_text_shown"] for i in range(len(pairs))] != shown
+
+
+def test_fake_quant_levels_and_identity():
+    from efficient_tslm.models.softprompt import fake_quant
+
+    x = torch.linspace(-1.0, 3.0, 1001)
+    assert fake_quant(x, -1.0, 3.0, 2).unique().numel() == 4
+    assert fake_quant(x, 0.0, 1.0, 1).unique().tolist() == [0.0, 1.0]     # clipped to the range
+    assert torch.allclose(fake_quant(x, -1.0, 3.0, 16), x, atol=1e-4)
+    assert fake_quant(x, 1.0, 1.0, 8) is x                                 # empty range: left alone
+
+
+def test_token_quantization_hooks(make_model):
+    from efficient_tslm.data.synthetic import simulation_sample
+
+    model = make_model(patch_size=4, lora=False)
+    batch = [simulation_sample(2, 40, "")]
+    plain, _ = model.pad_and_apply_batch(batch)
+    low, high = model.series_token_range([batch])
+    assert low < high
+    info = model.set_token_quantization(1, "series", (low, high))
+    coarse, _ = model.pad_and_apply_batch(batch)
+    assert info["bits"] == 1 and not torch.allclose(coarse, plain)
+    series_values = model.projector(model.encoder(batch[0]["time_series"].to(model.device))).unique()
+    assert series_values.numel() <= 2                                      # one bit: two levels
+    shared = model.set_token_quantization(8, "shared", (low, high))
+    assert shared["series_range"] == shared["text_range"]
+    assert model.set_token_quantization(None) is None
+    restored, _ = model.pad_and_apply_batch(batch)
+    assert torch.allclose(restored, plain)
+    with pytest.raises(ValueError):
+        model.set_token_quantization(8, "series")
+
+
+def test_statistics_text_mismatch_shows_another_samples_statistics(toy):
+    root, seq, pairs = toy
+    cfg = {"root": str(root), "normalize": "none", "stats_text_mismatch": 0.5}
+    train = dataset_from_config(pairs, cfg, train=True)
+    own = [train[i]["stats_text_own"] for i in range(len(train))]
+    assert 0 < sum(own) < len(own)
+    for i, sample in enumerate(train[j] for j in range(len(train))):
+        true_mean = float(sample["time_series"][0].mean())
+        stated = float(sample["time_series_text"][0].split("mean ")[1].split(",")[0])
+        assert (abs(stated - true_mean) < 1e-3) == own[i]                 # the series is always the sample's own
+        if not own[i]:
+            assert pairs[train.stats_donor(i)].stage == pairs[i].stage
+    assert all(dataset_from_config(pairs, cfg)[i]["stats_text_own"] for i in range(len(pairs)))
+    with pytest.raises(ValueError):
+        dataset_from_config(pairs, {"root": str(root), "stats_text_dropout": 0.6, "stats_text_mismatch": 0.6}, train=True)
+
+
+def test_position_embedding_can_start_small(make_model):
+    model = make_model()
+    assert 0.8 < float(model.encoder.pos_embed.detach().std()) < 1.2
+    model.reinit_position_embedding(0.02)
+    assert 0.01 < float(model.encoder.pos_embed.detach().std()) < 0.03
+    model.reinit_position_embedding(0.0)
+    assert float(model.encoder.pos_embed.detach().abs().max()) == 0.0
+
+
+def test_token_norm_fixes_the_length_of_series_tokens(make_model):
+    model = make_model()
+    out = model.projector(torch.randn(2, 5, model.encoder.patch_embed.out_channels))
+    model.set_token_norm(0.9)
+    fixed = model.projector(torch.randn(2, 5, model.encoder.patch_embed.out_channels))
+    torch.testing.assert_close(fixed.norm(dim=-1), torch.full((2, 5), 0.9), rtol=1e-4, atol=1e-5)
+    model.set_token_norm(None)
+    assert model.projector(torch.zeros(2, 5, model.encoder.patch_embed.out_channels)).shape == out.shape
+    assert model._token_norm_hook is None

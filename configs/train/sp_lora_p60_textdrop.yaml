@@ -1,0 +1,14 @@
+# Statistics text shown for half of the training samples; values passed as stored, so the level
+# is always in the time-series tokens. The model can use the text when it is there but cannot
+# rely on it. Evaluate with and without the text (data.stats_text=true / false).
+inherit: base.yaml
+name: sp_lora_p60_textdrop
+model:
+  gradient_checkpointing: true
+  encoder_checkpointing: true
+  tiled_mlp_chunk: 4096
+  bf16_compute: true
+data:
+  stats_text: true
+  stats_text_dropout: 0.5
+  normalize: none

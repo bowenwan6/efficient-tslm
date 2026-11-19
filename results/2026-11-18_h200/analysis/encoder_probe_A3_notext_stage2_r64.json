@@ -1,0 +1,61 @@
+{
+ "config": "sp_lora_p60_notext",
+ "checkpoint": "runs/20261118-204732_A3_notext_stage2_r64/checkpoint.pt",
+ "normalize": "none",
+ "windows": 150,
+ "fresh": {
+  "position": {
+   "patch_content_rms": 0.5677,
+   "position_embedding_rms": 1.00078,
+   "variance_explained_by_position": {
+    "encoder input": 0.77812,
+    "encoder output": 0.29283,
+    "tokens": 0.28993
+   }
+  },
+  "token_change": 0.73485,
+  "cosine": 0.61948,
+  "token_norm": 15.883,
+  "by_layer": {
+   "patch embedding with positions": 0.51632,
+   "encoder layer 1": 0.54514,
+   "encoder layer 2": 0.60557,
+   "encoder layer 3": 0.66741,
+   "encoder layer 4": 0.71744,
+   "encoder layer 5": 0.75123,
+   "encoder layer 6": 0.76842
+  }
+ },
+ "trained": {
+  "position": {
+   "patch_content_rms": 0.58226,
+   "position_embedding_rms": 0.98583,
+   "variance_explained_by_position": {
+    "encoder input": 0.76792,
+    "encoder output": 0.59239,
+    "tokens": 0.58058
+   }
+  },
+  "token_change": 0.00291,
+  "cosine": 0.99999,
+  "token_norm": 18.926,
+  "by_layer": {
+   "patch embedding with positions": 0.52935,
+   "encoder layer 1": 0.37844,
+   "encoder layer 2": 0.22978,
+   "encoder layer 3": 0.09812,
+   "encoder layer 4": 0.03617,
+   "encoder layer 5": 0.0124,
+   "encoder layer 6": 0.00345
+  }
+ },
+ "env": {
+  "time_utc": "2026-11-18T21:30:13+00:00",
+  "python": "3.12.16",
+  "torch": "2.9.1+cu128",
+  "transformers": "4.57.6",
+  "cuda": "12.8",
+  "git_commit": "unknown",
+  "peft": "0.21.2"
+ }
+}

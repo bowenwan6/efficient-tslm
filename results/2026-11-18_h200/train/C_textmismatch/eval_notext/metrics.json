@@ -1,0 +1,46 @@
+{
+  "checkpoint": "runs/20261118-183033_C_textmismatch/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-18T19:43:59+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "metrics": {
+    "stage1_understanding": {
+      "bleu4": 0.48771642889618505,
+      "n": 500,
+      "rougeL": 0.6431756834432788
+    },
+    "stage2_perception": {
+      "accuracy": 0.629,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.2942685443157189,
+      "n": 3000
+    },
+    "stage3_reasoning": {
+      "accuracy": 0.239,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.17336859015382117,
+      "n": 3000
+    },
+    "stage4_decision": {
+      "bleu4": 0.45519291635881487,
+      "n": 500,
+      "rougeL": 0.5878060476583395
+    }
+  },
+  "per_stage": {
+    "close": 3000,
+    "open": 500
+  },
+  "signal_from": "own",
+  "stages": null,
+  "token_quantization": null
+}

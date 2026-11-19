@@ -12,10 +12,15 @@ report gives, for the checkpoint and for a freshly initialised encoder + project
                  of another window (about 0.5 at initialisation; near 0: the encoder ignores its input)
   cosine         cosine between the tokens of two windows at the same position
   by_layer       the same relative change at the encoder's input and after every encoder layer
+  position       size of the patch content against the position embedding it is added to, and the
+                 share of token variance that the patch position alone explains (1: tokens are
+                 the same for every input)
 
 ``--linear-probe`` also fits logistic regressions for the stage-2 labels on the encoder output
 (mean over positions), on a fresh encoder's output, on the per-channel level of the prepared
-input and on the prompt's statistics: what a linear reader could get from each.
+input and on the prompt's statistics: what a linear reader could get from each. It also reports
+how well each channel's own mean and std can be read off its tokens (ridge regression, R^2): near
+1 means the level is in the tokens, near 0 means the tokens do not carry it.
 
 ``--checkpoint`` may be a file or ``hf://<owner>/<repo>/<path in repo>`` (read into memory with
 the local Hugging Face login). ``--remote`` reads the windows from the Hub instead of ``data.root``.
@@ -82,19 +87,37 @@ def change(t: torch.Tensor, n: int) -> float:
     return float(((t - t.roll(1, 0)).norm(dim=-1) / t.norm(dim=-1).clamp_min(1e-12)).mean())
 
 
+def position_share(t: torch.Tensor) -> float:
+    """Share of the variance of tokens ``[inputs, positions, dim]`` that the patch position alone
+    explains: 1 when every input gives the same token at a position, 0 when position says nothing."""
+    grand = t.mean((0, 1), keepdim=True)
+    by_position = t.mean(0, keepdim=True)
+    total = float(((t - grand) ** 2).sum())
+    return round(float(((by_position - grand) ** 2).sum() * t.size(0)) / max(total, 1e-20), 5)
+
+
 @torch.no_grad()
 def probe(encoder, projector, series: torch.Tensor) -> dict:
     n, channels, steps = series.shape
     flat = series.reshape(n * channels, steps)
-    h = encoder.patch_embed(flat.unsqueeze(1)).transpose(1, 2)
-    h = encoder.input_norm(h + encoder.pos_embed[:, : h.size(1)])
+    content = encoder.patch_embed(flat.unsqueeze(1)).transpose(1, 2)
+    positions = encoder.pos_embed[:, : content.size(1)]
+    h = encoder.input_norm(content + positions)
+    position = {
+        "patch_content_rms": round(float(content.pow(2).mean().sqrt()), 5),
+        "position_embedding_rms": round(float(positions.pow(2).mean().sqrt()), 5),
+        "variance_explained_by_position": {"encoder input": position_share(h)},
+    }
     by_layer = {"patch embedding with positions": change(h, n)}
     for k, layer in enumerate(encoder.encoder.layers):
         h = layer(h)
         by_layer[f"encoder layer {k + 1}"] = change(h, n)
+    position["variance_explained_by_position"]["encoder output"] = position_share(h)
     tokens = projector(h)
+    position["variance_explained_by_position"]["tokens"] = position_share(tokens)
     t = tokens.reshape(n, channels, *tokens.shape[1:])
     return {
+        "position": position,
         "token_change": round(change(tokens, n), 5),
         "cosine": round(float(torch.nn.functional.cosine_similarity(t, t.roll(1, 0), dim=-1).mean()), 5),
         "token_norm": round(float(tokens.norm(dim=-1).mean()), 3),
@@ -188,6 +211,26 @@ def main() -> None:
                 entry[name] = round(float((clf.predict(f[[row[w] for w in wte]]) == yte).mean()), 3)
             table[qt] = entry
         report["linear_probe"] = table
+
+        # can each channel's own mean and std be read off its tokens? (ridge regression, R^2 on test windows)
+        from sklearn.linear_model import Ridge
+
+        train_rows = [row[w] for w in windows if w not in set(test_windows)]
+        test_rows = [row[w] for w in test_windows]
+        targets = {"mean": raw.mean(1), "std": raw.std(1)}                      # [W, channels]
+        stat_probe = {}
+        for name in ("fresh", "trained"):
+            if name not in feats:
+                continue
+            per_channel = feats[name].reshape(len(windows), raw.shape[2], -1)    # [W, channels, dim]
+            entry = {}
+            for target, y in targets.items():
+                reg = make_pipeline(StandardScaler(), Ridge(alpha=1.0))
+                reg.fit(per_channel[train_rows].reshape(-1, per_channel.shape[-1]), y[train_rows].ravel())
+                entry[f"r2_{target}"] = round(float(reg.score(
+                    per_channel[test_rows].reshape(-1, per_channel.shape[-1]), y[test_rows].ravel())), 4)
+            stat_probe[name] = entry
+        report["statistics_from_tokens"] = stat_probe
 
     report["env"] = env_info()
     text = json.dumps(report, indent=1)
