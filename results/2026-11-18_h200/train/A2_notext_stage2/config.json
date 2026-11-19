@@ -1,0 +1,69 @@
+{
+  "config": {
+    "data": {
+      "denoise": null,
+      "max_train_pairs": null,
+      "normalize": "none",
+      "root": "data/raw/enginemt",
+      "split": "data/splits/clean_v1.json",
+      "stages": [
+        2
+      ],
+      "stats_text": false,
+      "stats_text_dropout": 0.0,
+      "stats_text_mismatch": 0.0,
+      "use_signal": true
+    },
+    "model": {
+      "attn": "sdpa",
+      "bf16_compute": true,
+      "encoder_checkpointing": false,
+      "gradient_checkpointing": false,
+      "layout": "packed",
+      "llm_id": "unsloth/Llama-3.2-1B@9535bd9",
+      "lora": {
+        "alpha": 32,
+        "dropout": 0.0,
+        "enabled": true,
+        "r": 16
+      },
+      "loss": "answer_only",
+      "max_patches": 1024,
+      "patch_size": 60,
+      "tiled_mlp_chunk": 0
+    },
+    "name": "A2_notext_stage2",
+    "train": {
+      "batch_size": 8,
+      "epochs": 3,
+      "grad_accum": 1,
+      "grad_clip": 1.0,
+      "log_every": 100,
+      "lora_frozen_steps": 0,
+      "lr_encoder": 0.0002,
+      "lr_lora": 0.0001,
+      "lr_projector": 0.0001,
+      "max_minutes": 70,
+      "max_steps": null,
+      "num_workers": 8,
+      "probe_samples": 32,
+      "save_every": 2000,
+      "schedule": "epoch",
+      "seed": 0,
+      "warmup_frac": 0.03,
+      "weight_decay": 0.01
+    }
+  },
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-18T19:12:36+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  }
+}

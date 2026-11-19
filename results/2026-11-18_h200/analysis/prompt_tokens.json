@@ -1,0 +1,53 @@
+{
+ "llm": "unsloth/Llama-3.2-1B",
+ "series_tokens": {
+  "60": 330,
+  "4": 4950
+ },
+ "stages": {
+  "1": {
+   "with_statistics_text": {
+    "median": 683.5,
+    "max": 699
+   },
+   "without_statistics_text": {
+    "median": 221.5,
+    "max": 237
+   },
+   "text_tokens_saved": 462.0
+  },
+  "2": {
+   "with_statistics_text": {
+    "median": 680.0,
+    "max": 717
+   },
+   "without_statistics_text": {
+    "median": 218.0,
+    "max": 255
+   },
+   "text_tokens_saved": 462.0
+  },
+  "3": {
+   "with_statistics_text": {
+    "median": 725.0,
+    "max": 734
+   },
+   "without_statistics_text": {
+    "median": 263.0,
+    "max": 272
+   },
+   "text_tokens_saved": 462.0
+  },
+  "4": {
+   "with_statistics_text": {
+    "median": 679.0,
+    "max": 693
+   },
+   "without_statistics_text": {
+    "median": 217.0,
+    "max": 231
+   },
+   "text_tokens_saved": 462.0
+  }
+ }
+}

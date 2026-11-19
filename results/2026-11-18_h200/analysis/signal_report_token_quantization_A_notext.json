@@ -1,0 +1,405 @@
+{
+ "run": "full",
+ "questions": 2300,
+ "stages": {
+  "1": {
+   "metric": "rougeL",
+   "questions": 300,
+   "independent_groups": 260,
+   "normal": [
+    0.6869,
+    0.6622,
+    0.7124
+   ],
+   "controls": {
+    "b8": {
+     "score": 0.6853,
+     "normal_minus_control": [
+      0.0016,
+      -0.0038,
+      0.0077
+     ],
+     "answers_changed": [
+      0.0767,
+      0.0476,
+      0.1085
+     ]
+    },
+    "b4": {
+     "score": 0.6791,
+     "normal_minus_control": [
+      0.0078,
+      0.0003,
+      0.0168
+     ],
+     "answers_changed": [
+      0.0767,
+      0.0475,
+      0.1078
+     ]
+    },
+    "b2": {
+     "score": 0.6809,
+     "normal_minus_control": [
+      0.006,
+      -0.0142,
+      0.0271
+     ],
+     "answers_changed": [
+      0.22,
+      0.1728,
+      0.2665
+     ]
+    },
+    "b1": {
+     "score": 0.5316,
+     "normal_minus_control": [
+      0.1553,
+      0.1215,
+      0.1909
+     ],
+     "answers_changed": [
+      0.74,
+      0.6865,
+      0.7907
+     ]
+    },
+    "sep8": {
+     "score": 0.6847,
+     "normal_minus_control": [
+      0.0022,
+      -0.0017,
+      0.0069
+     ],
+     "answers_changed": [
+      0.0767,
+      0.0482,
+      0.1077
+     ]
+    },
+    "shared8": {
+     "score": 0.679,
+     "normal_minus_control": [
+      0.0079,
+      -0.0027,
+      0.0192
+     ],
+     "answers_changed": [
+      0.2733,
+      0.2244,
+      0.3234
+     ]
+    }
+   }
+  },
+  "2": {
+   "metric": "accuracy",
+   "questions": 2000,
+   "independent_groups": 988,
+   "normal": [
+    0.6505,
+    0.6285,
+    0.6719
+   ],
+   "controls": {
+    "b8": {
+     "score": 0.649,
+     "normal_minus_control": [
+      0.0015,
+      0.0,
+      0.0041
+     ],
+     "answers_changed": [
+      0.0015,
+      0.0,
+      0.0041
+     ]
+    },
+    "b4": {
+     "score": 0.6505,
+     "normal_minus_control": [
+      0.0,
+      -0.0015,
+      0.0015
+     ],
+     "answers_changed": [
+      0.001,
+      0.0,
+      0.0025
+     ]
+    },
+    "b2": {
+     "score": 0.6505,
+     "normal_minus_control": [
+      0.0,
+      -0.0046,
+      0.0045
+     ],
+     "answers_changed": [
+      0.0115,
+      0.0065,
+      0.0173
+     ]
+    },
+    "b1": {
+     "score": 0.5275,
+     "normal_minus_control": [
+      0.123,
+      0.1019,
+      0.1453
+     ],
+     "answers_changed": [
+      0.2985,
+      0.2747,
+      0.3229
+     ]
+    },
+    "sep8": {
+     "score": 0.6485,
+     "normal_minus_control": [
+      0.002,
+      0.0,
+      0.0047
+     ],
+     "answers_changed": [
+      0.0025,
+      0.0005,
+      0.0055
+     ]
+    },
+    "shared8": {
+     "score": 0.6495,
+     "normal_minus_control": [
+      0.001,
+      -0.001,
+      0.003
+     ],
+     "answers_changed": [
+      0.003,
+      0.001,
+      0.0056
+     ]
+    }
+   }
+  }
+ },
+ "question_types": {
+  "2 faulty components": {
+   "questions": 223,
+   "most_frequent_option": 0.3139,
+   "normal": 0.3139,
+   "controls": {
+    "b8": {
+     "score": 0.3139,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.3139,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.3094,
+     "answers_changed": 0.0359
+    },
+    "b1": {
+     "score": 0.0673,
+     "answers_changed": 0.87
+    },
+    "sep8": {
+     "score": 0.3139,
+     "answers_changed": 0.0045
+    },
+    "shared8": {
+     "score": 0.3139,
+     "answers_changed": 0.0045
+    }
+   }
+  },
+  "2 health of HPC": {
+   "questions": 297,
+   "most_frequent_option": 0.7306,
+   "normal": 0.7306,
+   "controls": {
+    "b8": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    },
+    "b1": {
+     "score": 0.6094,
+     "answers_changed": 0.1549
+    },
+    "sep8": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    },
+    "shared8": {
+     "score": 0.7306,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of HPT": {
+   "questions": 279,
+   "most_frequent_option": 0.6703,
+   "normal": 0.6738,
+   "controls": {
+    "b8": {
+     "score": 0.6738,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.6738,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.6703,
+     "answers_changed": 0.0036
+    },
+    "b1": {
+     "score": 0.5806,
+     "answers_changed": 0.1362
+    },
+    "sep8": {
+     "score": 0.6738,
+     "answers_changed": 0.0
+    },
+    "shared8": {
+     "score": 0.6738,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of LPC": {
+   "questions": 312,
+   "most_frequent_option": 0.7853,
+   "normal": 0.7853,
+   "controls": {
+    "b8": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    },
+    "b1": {
+     "score": 0.6795,
+     "answers_changed": 0.1378
+    },
+    "sep8": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    },
+    "shared8": {
+     "score": 0.7853,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of LPT": {
+   "questions": 303,
+   "most_frequent_option": 0.7261,
+   "normal": 0.7261,
+   "controls": {
+    "b8": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    },
+    "b1": {
+     "score": 0.5974,
+     "answers_changed": 0.1584
+    },
+    "sep8": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    },
+    "shared8": {
+     "score": 0.7261,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health of fan": {
+   "questions": 296,
+   "most_frequent_option": 0.7601,
+   "normal": 0.7635,
+   "controls": {
+    "b8": {
+     "score": 0.7635,
+     "answers_changed": 0.0
+    },
+    "b4": {
+     "score": 0.7635,
+     "answers_changed": 0.0
+    },
+    "b2": {
+     "score": 0.7601,
+     "answers_changed": 0.0034
+    },
+    "b1": {
+     "score": 0.6655,
+     "answers_changed": 0.1284
+    },
+    "sep8": {
+     "score": 0.7635,
+     "answers_changed": 0.0
+    },
+    "shared8": {
+     "score": 0.7635,
+     "answers_changed": 0.0
+    }
+   }
+  },
+  "2 health state": {
+   "questions": 290,
+   "most_frequent_option": 0.4793,
+   "normal": 0.4655,
+   "controls": {
+    "b8": {
+     "score": 0.4552,
+     "answers_changed": 0.0103
+    },
+    "b4": {
+     "score": 0.4655,
+     "answers_changed": 0.0069
+    },
+    "b2": {
+     "score": 0.4759,
+     "answers_changed": 0.0448
+    },
+    "b1": {
+     "score": 0.369,
+     "answers_changed": 0.6552
+    },
+    "sep8": {
+     "score": 0.4517,
+     "answers_changed": 0.0138
+    },
+    "shared8": {
+     "score": 0.4586,
+     "answers_changed": 0.0172
+    }
+   }
+  }
+ }
+}

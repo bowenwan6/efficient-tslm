@@ -50,7 +50,7 @@ with Llama-3.2-1B and the EngineMT-QA turbofan benchmark we
 
 ## Results at a glance
 
-Measurements on one H200, November 8 to 11, 2026. The before/after comparisons for the report
+Measurements on H200 cards, November 8 to 18, 2026. The before/after comparisons for the report
 will be repeated on an L4; [details, tables and checks are below](#results).
 
 <table>
@@ -67,10 +67,13 @@ will be repeated on an L4; [details, tables and checks are below](#results).
   <img src="results/2026-11-08_h200/figures/memory_10cycle_light.png" alt="Peak GPU memory of one training step on a 10-cycle engine history of 50,217 tokens, adding one change per row. Released code: out of memory. Plus SDPA attention: out of memory. Plus loss on answer tokens only: 129.1 GiB, 3.2 s per step. Plus gradient checkpointing: 22.4 GiB, 4.2 s. Plus bf16 LoRA compute: 16.0 GiB, 3.6 s. Plus encoder checkpointing: 14.4 GiB, 3.6 s. Plus tiled MLP: 10.4 GiB, 3.8 s. Plus the expandable_segments allocator: 10.3 GiB, 3.8 s. An L4 has 24 GB." width="100%">
 </picture>
 
-> **Accuracy numbers need a control (Nov 10-11).** With OpenTSLM's default prompt, the fine-tuned
-> model answered from the per-channel "mean …, std …" text and its encoder stopped passing on the
-> series. Without that text the model does use the series. See
-> [Does the model read the series?](#does-the-model-read-the-series)
+> **Accuracy numbers need a control (Nov 10-18).** With OpenTSLM's default prompt, the fine-tuned
+> model answers from the per-channel "mean …, std …" text and its encoder stops passing on the
+> series. The encoder collapse comes from the size of the position embedding at the start and one
+> setting removes it. The model then reads the shape of the series for descriptions, but in none
+> of eleven trained models, OpenTSLM-Flamingo included, does a perception answer depend on the series. See
+> [Does the model read the series?](#does-the-model-read-the-series) and
+> [Where the series is lost](#where-the-series-is-lost).
 
 ## Research questions
 
@@ -127,7 +130,7 @@ decision. Keeping the released training set and only filtering the test set
 
 ## Results
 
-Measured on November 8, 10 and 11, 2026 on one NVIDIA H200 with PyTorch 2.9.1 + CUDA 12.8,
+Measured on November 8, 10, 11 and 18, 2026 on NVIDIA H200 cards with PyTorch 2.9.1 + CUDA 12.8,
 Transformers 4.57.6 and PEFT 0.21.2. The Llama-3.2-1B weights came from the public copy
 [`unsloth/Llama-3.2-1B`](https://huggingface.co/unsloth/Llama-3.2-1B) (same weights; the official
 repository is gated). Memory is `torch.cuda.max_memory_reserved` in GiB at batch 1, as in
@@ -342,18 +345,139 @@ trained alone for the first 1,500 steps or not) and two one-epoch runs, all on s
   <img src="results/2026-11-11_h200/figures/series_swap_light.png" alt="Points lost when only the series is replaced by another record's, with 95% intervals. Stage 1 ROUGE-L: default prompt, all stages, plus 0.1; default prompt, stages 1-2, plus 0.8; no statistics text, plus 10.5 with interval 7.6 to 13.4. Stage 2 accuracy: plus 0.2, 0.0 and 0.0." width="100%">
 </picture>
 
-**Not shown yet: perception from the tokens alone.** All three one-epoch runs on stages 1-2,
-with or without the text, answer the most frequent option on every perception question type
-(65.2%); the rule written before the run required 70% from the arm with the text, so no verdict
-is drawn. The full model above reached 75.6% with two more stages in its training data and 34%
-more steps; which of the two matters is the next run. In the 5,000-step runs the trained encoders
-separate the perception labels little or no better than fresh ones under a linear probe.
+**Perception from the tokens alone was the open question;** the next section answers it.
 
-Consequences for this project: memory and time results (Technique 1) are unaffected. Accuracy
-comparisons that change only the tokens (Technique 2, and separate quantization scales for
-time-series tokens in Technique 3) wait for a recipe whose answers depend on the tokens.
-Every evaluation now reports the most-frequent-option and question-only baselines, the
-series-swap control and the token change of the checkpoint.
+### Where the series is lost
+
+Eleven models on November 18, each trained on all four stages for one epoch (14,402 steps)
+unless noted, each evaluated on the same 3,000 closed and 500 open questions per stage, normally
+and with only the series replaced by another record's. The rule was fixed before the runs: a
+model reads the series on perception questions if the swap changes at least 20% of its answers.
+
+| Model | Statistics text | Token change at the end | Perception accuracy | Perception answers changed by the swap | Understanding ROUGE-L lost to the swap |
+|---|---|---:|---:|---:|---|
+| Default prompt (starter) | always | 0.0003 | 76.1% | 0.8% | −0.001 [−0.004, +0.002] |
+| Values as stored (`sp_lora_p60_text_raw`) | always | 0.56 | 75.8% | 2.3% | 0.013 [0.002, 0.025] |
+| Position embedding std 0.02 (`sp_lora_p60_pos002`) | always | 0.79 | 76.3% | 1.8% | 0.041 [0.027, 0.056] |
+| Text hidden for half the samples (`_textdrop`) | half | 0.66 | 64.5% | 3.5% | 0.066 [0.046, 0.087] |
+| Another sample's text for half (`_textmismatch`) | half wrong | 0.54 | 63.8% | 0.9% | 0.084 [0.061, 0.108] |
+| No text (`_notext`) | none | 0.63 | 63.8% | 1.4% | 0.105 [0.082, 0.129] |
+| No text, stage 2 only, 3 epochs | none | 0.73 | 63.1% | 4.1% | not trained |
+| The same with LoRA rank 64 | none | 0.003 | 63.3% | 0.0% | not trained |
+| No text, tokens at norm 0.92 (`_notext_norm`) | none | 0.85 | 63.7% | 0.3% | 0.064 [0.042, 0.085] |
+| OpenTSLM-Flamingo, one media marker | always | 0.018 (latents) | 73.2% | 0.0% | 0.000 |
+| OpenTSLM-Flamingo, released prompt | always | 0.099 (latents) | 72.3% | 0.7% | 0.020 [0.009, 0.032] |
+
+<sub>Models trained with the text are evaluated with it; the most frequent option scores about
+64% on these questions. 95% intervals resample groups of questions that share a signal (1,139
+windows for perception, 408 for understanding). Replacing only the statistics text costs the
+models in the first three rows and the two Flamingo models 17 to 23 points.
+`results/2026-11-18_h200/analysis/signal_report_*.json`.</sub>
+
+**No model passes the rule.** Perception accuracy has two levels: 72-76% when the statistics text
+is always in the prompt, and all of it comes from the text; the most frequent option otherwise.
+Removing the text, hiding it or making it wrong half of the time, training on perception alone,
+a larger LoRA and rescaled tokens all leave the answers independent of the series. Reading the
+numbers in the text is itself slow to learn: with the text in half of the samples the model does
+not get there in an epoch.
+
+**Descriptions do use the series.** Without the text the swap costs 0.105 ROUGE-L. With the text
+in the prompt, starting the position embedding small gives the only model that keeps the 76% and
+also uses the series (0.041, and the best understanding score of all, 0.720 against 0.700).
+
+**Why the encoder collapses.** The released encoder adds a position embedding drawn with standard
+deviation 1.0 to patch content of about 0.57 (z-scored input, 60 samples per patch), so 77% of
+the variance at the encoder's input is the position. With `model.pos_init_std: 0.02` and nothing
+else changed, the token change at step 5,000 is 0.71 instead of 0.03, and 0.79 instead of 0.0003
+after a full run. Passing the values as stored instead of z-scoring each window also avoids the
+collapse (0.56). A larger LoRA brings it back even without the text (0.003): when the language
+model can fit the answers alone, the encoder is not needed.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-18_h200/figures/position_ablation_dark.png">
+  <img src="results/2026-11-18_h200/figures/position_ablation_light.png" alt="Token change when the series is replaced, over training, with the default prompt. Left, stages 1-2 for 5,000 steps: with the position embedding started at standard deviation 1.0 it falls from 0.24 to 0.03; started at 0.02 it stays between 0.5 and 0.8 and ends at 0.71. Right, all four stages for 14,402 steps: started at 0.02 it ends at 0.79; the model with 1.0 ended at 0.0003." width="100%">
+</picture>
+
+**An encoder that is alive is not enough.** `scripts/analysis/attention_flow.py` looks inside the
+language model, on perception questions:
+
+| | Largest share of the answer position's attention on the series tokens, over 16 layers | Channel mean from the series positions (linear probe, R², range over layers) | Answer from the answer position (linear probe, best layer after the input) |
+|---|---:|---:|---:|
+| Untrained, with and without the text | 49% and 45% | | 65% and 62% |
+| Default prompt (starter) | 1.5% | read from the text: 0.65 rising to 0.96 | 77% |
+| Position embedding std 0.02 | 4.1% | 0.65 rising to 0.94 | 77% |
+| Values as stored, with the text | 3.3% | 0.96-0.99 | 77% |
+| No text | 4.8% | 0.96-0.98 | 61% |
+| No text, tokens at norm 0.92 | 5.9% | 0.94-0.96 | 61% |
+| No text, stage 2 only (LoRA 16 / 64) | 9.3% / 3.8% | 0.81-0.92 / 0.98-1.00 | 63% / 60% |
+
+<sub>150 questions per stage for attention, 300 windows and 4,000 questions for the probes, split
+by signal. The time-series tokens are 32% of the positions with the text and about 60% without.
+The most frequent answer per question type scores 64.9% on the probe's test questions, and the
+same probe on the window's 66 statistics 64.5%: the answer is not a linear function of the
+statistics, so the last column is the informative one.</sub>
+
+- **The architecture lets the answer attend to the series, and training turns that off.** An
+  untrained model puts up to 45-49% of the answer position's attention on the time-series
+  tokens; every trained model puts 1-9% there, with or without the text.
+- **The level is not destroyed inside the language model.** Each channel's mean can be read off
+  its own positions in every layer. It is not carried to the answer position: there a probe
+  finds the answer only in models that have the text, from layer 11 on.
+- **The 20-fold difference in norm is not the cause.** Time-series tokens enter with norm 15-23,
+  text embeddings with 0.92. Fixing the tokens at 0.92 (`model.token_norm`) changes neither the
+  attention nor the answers.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-18_h200/figures/attention_flow_dark.png">
+  <img src="results/2026-11-18_h200/figures/attention_flow_light.png" alt="Two panels for perception questions, five models. Left: share of the answer position's attention on the time-series tokens per decoder layer, log scale. The untrained model peaks at 45% in layer 2 and stays near 10%; trained models without the statistics text stay between 1% and 6%; the default-prompt model between 0.1% and 1.5%. Right: accuracy of a linear probe for the answer on the hidden state of the answer position, per layer. Models with the statistics text rise from the most-frequent-answer level of 65% to 77% from layer 11 on; models without it stay near 60% in every layer." width="100%">
+</picture>
+
+**OpenTSLM-Flamingo is not better here.** We vendored the model unchanged and trained it with
+the same split, steps and questions (838M trainable parameters, 69 minutes and 82 GiB against 50
+minutes and 23-37 GiB for SoftPrompt with LoRA).
+
+- In the released prompt all 33 channels form one media item but each channel line carries its
+  own media marker. OpenFlamingo lets a position attend only to the media item whose index
+  equals the number of markers before it, so only the first channel's line has learned
+  cross-attention; every later position, the question and the answer included, reads the plain
+  average of the 64 latents. `model.flamingo.media_chunks: single` writes one marker in front of
+  all channel lines instead.
+- With one marker the gates stay closed: |tanh(gate)| is at most 0.002 in all 16 blocks, the
+  answer position's attention over the latents is uniform (relative entropy 0.92-1.00), and a
+  series swap changes no answer at all. The latents change by 1.9% when the series changes
+  (untrained: 2.5%; the patch tokens under them: 57%).
+- With the released prompt the last three blocks open slightly (up to 0.022) and the swap costs
+  0.020 ROUGE-L on understanding. Perception does not change.
+- Its 72-73% on perception comes from the statistics text, read through the 263M input-embedding
+  parameters this recipe trains.
+
+**Quantizing the time-series tokens** (`evaluate.py --token-bits`, stages 1-2, fixed ranges):
+
+| Model | 8, 4 and 2 bits | Understanding ROUGE-L lost at 1 bit | Perception points lost at 1 bit |
+|---|---|---|---|
+| Default prompt (does not read the series) | within 1 point | 0.006 [−0.004, +0.016] | 2.2 [1.0, 3.3] |
+| Text hidden for half, evaluated with the text | within 1 point | 0.051 [0.026, 0.076] | 0.7 [0.0, 1.3] |
+| No text (reads the series for descriptions) | within 1 point | 0.155 [0.122, 0.191] | 12.3 [10.2, 14.5] |
+
+A model that does not read the series loses nothing down to 2 bits, which is the distortion we
+set out to show: token compression looks free when the tokens are unused. Two limits: the
+difference between the models appears only at 1 bit, and at 1 bit the no-text model also loses
+12 points on perception, where its answers do not depend on the series, so part of the loss is
+out-of-range input rather than lost information. One 8-bit scale for the whole input costs under
+1 point in all three models; time-series tokens span about ten times the range of the embedding
+matrix, which 8 bits cover.
+
+Without the statistics text a prompt has 462 fewer text tokens: 552 instead of 1,014 at 60
+samples per token (`scripts/analysis/prompt_tokens.py`).
+
+Consequences for this project: memory and time results (Technique 1) are unaffected.
+`pos_init_std: 0.02` becomes the default for accuracy runs. Accuracy comparisons that change only
+the tokens (Technique 2, and separate quantization scales in Technique 3) can be read on the
+understanding stage, where the answers depend on the series; on perception they still wait for a
+model that carries the level from the series positions to the answer. Ruled out so far: more
+steps, perception-only training, a larger LoRA, rescaled tokens, and statistics text that is
+absent or wrong half of the time. Every evaluation reports the most-frequent-option and
+question-only baselines, the series-swap control and the token change of the checkpoint.
 
 ### Two problems in the released training path, fixed here
 
@@ -439,6 +563,22 @@ python scripts/analysis/label_ceiling.py --remote    # what the prompt statistic
 python scripts/train.py --config configs/train/sp_lora_p60_notext.yaml   # no statistics text, values as stored
 ```
 
+**Where is the series lost?** Attention from the answer position to each kind of token, answers
+with one kind hidden from attention, and linear probes on every layer; for Flamingo, the gates
+and the cross-attention at the answer position.
+
+```bash
+python scripts/analysis/attention_flow.py --config configs/train/sp_lora_p60_notext.yaml \
+    --checkpoint runs/<run>/checkpoint.pt --out runs/<run>/flow
+python scripts/train.py --config configs/train/sp_lora_p60_pos002.yaml   # position embedding started small
+pip install -e ".[flamingo]"
+python scripts/train.py --config configs/train/flamingo.yaml --set model.flamingo.media_chunks=single
+python scripts/analysis/flamingo_readout.py --config configs/train/flamingo.yaml \
+    --set model.flamingo.media_chunks=single --checkpoint runs/<run>/checkpoint.pt --out runs/<run>/readout
+python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml --checkpoint runs/<run>/checkpoint.pt \
+    --token-bits 2 --token-quant series
+```
+
 `train_log.csv` has a `token_change` column (near 0: the encoder ignores its input) and an
 `order_hash` column (equal hashes: the same samples in the same order). `scripts/compare_runs.py`
 compares loss curves, paired accuracy and the answers of two engines against tolerances fixed in
@@ -472,19 +612,19 @@ efficient-tslm/
 ├── assets/                # badges, pipeline figure (light and dark), SGLang logo
 ├── configs/
 │   ├── memory/            # paper_table11.yaml (OpenTSLM Table 11), t1_sweep.yaml, t1_long.yaml
-│   └── train/             # base.yaml + one file per run (T2 arms, encoder-only, question-only)
+│   └── train/             # base.yaml + one file per run (T2 arms, prompt and encoder variants, Flamingo)
 ├── data/splits/           # released clean split (the signals are downloaded, not committed)
 ├── results/               # measured CSVs, logs and figures, one folder per date
 ├── scripts/               # entry points: download, split, memory sweep, train, evaluate, figures
-│   └── analysis/          # signal-use report, encoder probe, label ceilings
+│   └── analysis/          # signal-use report, encoder probe, attention flow, Flamingo read-out
 ├── src/efficient_tslm/
 │   ├── data/              # EngineMT-QA reader (local or by range request), clean split, denoising
-│   ├── models/            # EfficientSoftPrompt: the released model plus the T1/T2 switches
+│   ├── models/            # EfficientSoftPrompt (released model plus switches), EfficientFlamingo
 │   ├── profiling/         # peak memory and step time; analytical memory estimate
 │   ├── train/             # learning-rate schedule
-│   └── eval/              # metrics, question selection, paired comparisons, token-change probe
+│   └── eval/              # metrics, question selection, paired comparisons, probes, attention flow
 ├── tests/                 # CPU unit tests with a tiny random Llama
-└── third_party/opentslm/  # OpenTSLM SoftPrompt code, unchanged, MIT (see NOTICE.txt)
+└── third_party/           # OpenTSLM (SoftPrompt, Flamingo) and OpenFlamingo sources, unchanged, MIT
 ```
 
 ## Milestones
@@ -493,7 +633,7 @@ efficient-tslm/
 |---|---|---|
 | Sat Nov 7 | Data pipeline and clean split; metrics; ITFormer and question-only baselines; released-code memory reproduced | done except the ITFormer re-run |
 | Fri Nov 13 | Mid-point: profile of the released code; Technique 1 from 1k to 16k tokens; LoRA on the clean split | measured on an H200, including a full-epoch LoRA run; L4 repeat pending |
-| Sun Nov 22 | Technique 2 (both arms at 330 tokens) and the 10-cycle test; learning-rate sweeps for both methods | waits for a recipe whose answers depend on the series (see Results) |
+| Sun Nov 22 | Technique 2 (both arms at 330 tokens) and the 10-cycle test; learning-rate sweeps for both methods | collapse fixed (`pos_init_std`); T2 readable on the understanding stage; perception still does not read the series (see Results) |
 | Sun Nov 29 | Final runs with three seeds, including both Technique 2 arms; first 8-bit and 4-bit models | planned |
 | Sun Dec 6 | Separate time-series scales; SGLang latency; Jetson Orin projection | planned |
 | Fri Dec 11 | Report (IEEE format) and code; presentation Dec 17-23 | planned |
@@ -511,8 +651,9 @@ an official Jetson Orin guide.
 ## Acknowledgements
 
 We thank Dr. Dhaval Patel (IBM Research) for mentoring this project. This work builds on
-[OpenTSLM](https://github.com/OpenTSLM/OpenTSLM) (MIT; the SoftPrompt code is vendored under
-`third_party/opentslm`), [ITFormer and EngineMT-QA](https://github.com/OpenTSLab/ITFormer-ICML25),
+[OpenTSLM](https://github.com/OpenTSLM/OpenTSLM) (MIT; its SoftPrompt and Flamingo code is vendored
+under `third_party/opentslm`), [OpenFlamingo](https://github.com/mlfoundations/open_flamingo) (MIT;
+four source files under `third_party/open_flamingo`), [ITFormer and EngineMT-QA](https://github.com/OpenTSLab/ITFormer-ICML25),
 [AssetOpsBench](https://github.com/IBM/AssetOpsBench) and [SGLang](https://github.com/sgl-project/sglang)
 (Apache-2.0; the SGLang logo in the badge and the pipeline figure is the SGLang project's).
 

@@ -1,0 +1,38 @@
+{
+  "checkpoint": "runs/20261118-220019_P1_pos002/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-18T22:41:08+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "metrics": {
+    "stage1_understanding": {
+      "bleu4": 0.5137453178596328,
+      "n": 300,
+      "rougeL": 0.6685325614440759
+    },
+    "stage2_perception": {
+      "accuracy": 0.6275,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.29077486559109705,
+      "n": 2000
+    }
+  },
+  "per_stage": {
+    "close": 2000,
+    "open": 300
+  },
+  "signal_from": "other_series",
+  "stages": [
+    1,
+    2
+  ],
+  "token_quantization": null
+}

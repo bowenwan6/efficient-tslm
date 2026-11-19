@@ -1,0 +1,46 @@
+{
+  "checkpoint": "ckpt/starter_p60/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-18T18:30:14+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "metrics": {
+    "stage1_understanding": {
+      "bleu4": 0.39676230934852125,
+      "n": 500,
+      "rougeL": 0.5603811135407375
+    },
+    "stage2_perception": {
+      "accuracy": 0.5363333333333333,
+      "invalid_rate": 0.025333333333333333,
+      "macro_f1": 0.330135738545041,
+      "n": 3000
+    },
+    "stage3_reasoning": {
+      "accuracy": 0.303,
+      "invalid_rate": 0.0,
+      "macro_f1": 0.21913188275069154,
+      "n": 3000
+    },
+    "stage4_decision": {
+      "bleu4": 0.4618914755716697,
+      "n": 500,
+      "rougeL": 0.5949397002581596
+    }
+  },
+  "per_stage": {
+    "close": 3000,
+    "open": 500
+  },
+  "signal_from": "other_text",
+  "stages": null,
+  "token_quantization": null
+}

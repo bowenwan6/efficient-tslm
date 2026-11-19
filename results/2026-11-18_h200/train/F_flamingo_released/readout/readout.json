@@ -1,0 +1,293 @@
+{
+  "attention_at_answer_position": {
+    "1": {
+      "largest_weight_by_layer": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "questions": 200,
+      "relative_entropy_by_layer": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "state_at_answer_position_by_layer": [
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        }
+      ]
+    },
+    "2": {
+      "largest_weight_by_layer": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "questions": 200,
+      "relative_entropy_by_layer": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "state_at_answer_position_by_layer": [
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        },
+        {
+          "average_of_latents": 200
+        }
+      ]
+    }
+  },
+  "checkpoint": "runs/20261118-224115_F_flamingo_released/checkpoint.pt",
+  "config": "flamingo",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.21.2",
+    "python": "3.12.16",
+    "time_utc": "2026-11-19T01:01:30+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "gates": [
+    {
+      "attn_gate": -2.6221556254313327e-05,
+      "ff_gate": -0.00017905564163811505,
+      "layer": 0
+    },
+    {
+      "attn_gate": 0.004087326116859913,
+      "ff_gate": 0.00022387252829503268,
+      "layer": 1
+    },
+    {
+      "attn_gate": 0.0023309269454330206,
+      "ff_gate": 0.00015451367653440684,
+      "layer": 2
+    },
+    {
+      "attn_gate": 0.0004387868393678218,
+      "ff_gate": -0.0003468673676252365,
+      "layer": 3
+    },
+    {
+      "attn_gate": -5.067021265858784e-05,
+      "ff_gate": 0.0008786852122284472,
+      "layer": 4
+    },
+    {
+      "attn_gate": 0.0003406979376450181,
+      "ff_gate": 0.0014557160902768373,
+      "layer": 5
+    },
+    {
+      "attn_gate": -5.887071165489033e-05,
+      "ff_gate": 0.0005546272732317448,
+      "layer": 6
+    },
+    {
+      "attn_gate": 0.000276965118246153,
+      "ff_gate": -0.002326179761439562,
+      "layer": 7
+    },
+    {
+      "attn_gate": 0.00026907879509963095,
+      "ff_gate": 0.001143114292062819,
+      "layer": 8
+    },
+    {
+      "attn_gate": 0.00047780320164747536,
+      "ff_gate": -0.0009420483838766813,
+      "layer": 9
+    },
+    {
+      "attn_gate": -0.00014976818056311458,
+      "ff_gate": 0.0014578826958313584,
+      "layer": 10
+    },
+    {
+      "attn_gate": 0.006976331118494272,
+      "ff_gate": -0.0009096992434933782,
+      "layer": 11
+    },
+    {
+      "attn_gate": -6.365786248352379e-05,
+      "ff_gate": -6.505306373583153e-05,
+      "layer": 12
+    },
+    {
+      "attn_gate": -0.019805239513516426,
+      "ff_gate": 4.6676548663526773e-05,
+      "layer": 13
+    },
+    {
+      "attn_gate": -0.012205703184008598,
+      "ff_gate": -5.2692055760417134e-05,
+      "layer": 14
+    },
+    {
+      "attn_gate": 0.022345460951328278,
+      "ff_gate": 0.00023129917099140584,
+      "layer": 15
+    }
+  ],
+  "latent_change": {
+    "checkpoint": {
+      "latents": 0.09546,
+      "tokens": 0.55756
+    },
+    "untrained": {
+      "latents": 0.02458,
+      "tokens": 0.53112
+    }
+  },
+  "media_chunks": "per_series",
+  "stages": [
+    1,
+    2
+  ]
+}
