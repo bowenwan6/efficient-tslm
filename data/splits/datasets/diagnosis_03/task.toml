@@ -1,0 +1,29 @@
+schema_version = "1.4"
+artifacts = ["/work/answer.json", "/work/solution"]
+
+[task]
+name = "ibm/diagnosis_03"
+
+[metadata]
+category = "data-analysis"
+tags = ["maintenance", "diagnosis", "action-recommendation"]
+source_scenario = "diagnosis_03"
+task_type = "diagnosis"
+evaluation_group = "primary"
+
+[agent]
+network_mode = "no-network"
+timeout_sec = 3600
+
+[environment]
+network_mode = "no-network"
+cpus = 8
+memory_mb = 16384
+
+[verifier]
+network_mode = "no-network"
+environment_mode = "separate"
+timeout_sec = 600
+
+[metadata.bench_mentor]
+split = "private"

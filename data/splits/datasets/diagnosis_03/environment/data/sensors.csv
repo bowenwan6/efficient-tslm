@@ -1,0 +1,4 @@
+sensor,description
+Acceleration,Supplied median/MAD-standardized acceleration readings; values are dimensionless.
+Velocity,Supplied median/MAD-standardized velocity readings; values are dimensionless.
+Temperature,Supplied median/MAD-standardized temperature readings; values are dimensionless.
