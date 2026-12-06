@@ -89,6 +89,7 @@ will be repeated on an L4; [details, tables and checks are below](#results).
 | **T1** · less training memory | SDPA or FlashAttention-2, gradient checkpointing, a loss on answer tokens only or a fused loss kernel; for 10-cycle inputs also bf16 LoRA compute, encoder checkpointing and a sequence-tiled MLP | At 5k tokens we estimate about 5 GB per layer for attention scores and 6.6 GB for logits |
 | **T2** · fewer tokens, with or without denoising | 60 samples per token instead of 4 (330 instead of 4,950 time-series tokens). At 330 tokens, two arms: plain patches, and wavelet soft-thresholding per channel before the same patches | Fewer tokens is what saves memory. Short transients may carry fault information and coarser patches may blur them; thresholding removes small wavelet coefficients and keeps large changes |
 | **T3** · quantization for the edge | 8-bit weights and activations, or 4-bit weights; for 8-bit activations, one scale or separate time-series and text scales | Batch-1 decoding is limited by memory bandwidth and weight size |
+| **T4** · sparse attention for long inputs | A channel block-sparse mask (FlexAttention): each channel's text line and series tokens see the header and their own channel; the header, question and answer see everything. Inputs with the whole 10-cycle history (about 50k tokens) | At 50k tokens attention is about 62% of a training step; the mask keeps 5.2% of the 128 × 128 blocks |
 | **Fine-tuning** | LoRA on all linear layers vs. training the encoder only (LLM frozen), each with its own tuned learning rate | Accuracy per GPU-hour |
 
 Every Technique 1 change is a switch on the released model (`EfficientSoftPrompt` in
@@ -590,6 +591,12 @@ folder, `scripts/export_embeds.py` builds test prompts as input embeddings, and
 and PyTorch chose the same option on 99.2% of the closed questions and scored ROUGE-L 0.630
 against 0.624 on the open ones.
 
+**Sparse attention (Technique 4).** The channel mask is `attn: flex_channel` in
+`configs/train/sp_lora_p4_history_channel.yaml`; `scripts/sparse_layout.py` prints its token layout
+and kept blocks from the tokenizer alone. All GPU experiments (correctness, kernel and step timing,
+fine-tuning and evaluation against the dense config) run from one folder, with pass rules fixed in
+advance: follow [`scripts/sparse_runs/README.md`](scripts/sparse_runs/README.md).
+
 **Profiling.** One run of a memory config, with a torch.profiler trace and a CUDA memory
 snapshot (view at [pytorch.org/memory_viz](https://pytorch.org/memory_viz)):
 
@@ -616,7 +623,8 @@ efficient-tslm/
 ├── data/splits/           # released clean split (the signals are downloaded, not committed)
 ├── results/               # measured CSVs, logs and figures, one folder per date
 ├── scripts/               # entry points: download, split, memory sweep, train, evaluate, figures
-│   └── analysis/          # signal-use report, encoder probe, attention flow, Flamingo read-out
+│   ├── analysis/          # signal-use report, encoder probe, attention flow, Flamingo read-out
+│   └── sparse_runs/       # Technique 4 GPU runs: setup, experiments, gate, packing (README inside)
 ├── src/efficient_tslm/
 │   ├── data/              # EngineMT-QA reader (local or by range request), clean split, denoising
 │   ├── models/            # EfficientSoftPrompt (released model plus switches), EfficientFlamingo
