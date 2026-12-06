@@ -21,6 +21,7 @@ data:
   stats_text_dropout: 0.0 # share of training samples whose prompt hides the statistics text
   stats_text_mismatch: 0.0 # share whose prompt shows another sample's statistics instead
   stages: null            # e.g. [2, 3] for the multiple-choice stages only
+  history_steps_per_cycle: 60  # stages 3-4: steps kept from each of the 10 windows (60 as ITFormer; 600 = all)
   max_train_pairs: null
 train:
   seed: 0

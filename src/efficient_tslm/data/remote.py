@@ -84,12 +84,11 @@ class RemoteWindowReader:
                 time.sleep(int(r.headers.get("Retry-After", "30")) + 1)
         raise RuntimeError(f"window {window_id}: range read failed")
 
-    def read(self, ids: tuple[int, ...]) -> np.ndarray:
-        """Same contract as ``WindowReader.read``: one window, or the first tenth of each of ten."""
+    def read(self, ids: tuple[int, ...], steps_per_cycle: int = WINDOW_STEPS // CYCLES_PER_HISTORY) -> np.ndarray:
+        """Same contract as ``WindowReader.read``: one window, or the first ``steps_per_cycle`` steps of each of ten."""
         if len(ids) == 1:
             return self.window(ids[0])
-        cut = WINDOW_STEPS // CYCLES_PER_HISTORY
-        return np.concatenate([self.window(i, cut) for i in ids])
+        return np.concatenate([self.window(i, steps_per_cycle) for i in ids])
 
     def read_many(self, id_tuples: list[tuple[int, ...]]) -> list[np.ndarray]:
         self._resolve()

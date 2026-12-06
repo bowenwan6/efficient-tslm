@@ -4,7 +4,8 @@
 ``third_party/opentslm``). With default arguments it is the released model; each switch
 changes exactly one thing:
 
-* ``attn_implementation``: ``"eager"`` (released), ``"sdpa"`` or ``"flash_attention_2"``.
+* ``attn_implementation``: ``"eager"`` (released), ``"sdpa"``, ``"flash_attention_2"``, or
+  ``"flex_channel"`` for Technique 4 (``set_sparse_attention``, models/sparse.py).
 * gradient checkpointing on the LLM (released: off).
 * ``loss_mode``: ``"full"`` (released: logits at every position), ``"answer_only"`` (the LM
   head runs only where a label exists) or ``"fused"`` (Liger fused linear cross-entropy,
@@ -39,6 +40,7 @@ from torch.profiler import record_function
 from torch.utils.checkpoint import checkpoint
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from efficient_tslm.models import sparse
 from efficient_tslm.models.tiling import tile_mlp
 
 LOSS_MODES = ("full", "answer_only", "fused")
@@ -96,6 +98,9 @@ class EfficientSoftPrompt(OpenTSLMSP):
         self.layout = "released"
         self.gradient_checkpointing = False
         self.bf16_compute = False
+        self.sparse_mask: str | None = None
+        self.sparse_block = 128
+        self.sparse_pad = 128
 
     # ------------------------------------------------------------------ switches
     def set_loss_mode(self, mode: str) -> None:
@@ -118,6 +123,37 @@ class EfficientSoftPrompt(OpenTSLMSP):
             self.llm.gradient_checkpointing_disable()
             self.llm.config.use_cache = True
         self.gradient_checkpointing = enabled
+
+    def set_sparse_attention(self, mask: str | None, block_size: int = 128, pad_multiple: int = 128) -> None:
+        """Technique 4. ``"channel"``: each channel's line and series tokens attend to the header and
+        to their own channel only (models/sparse.py). Needs the LLM loaded with
+        ``attn_implementation="flex_channel"`` and the packed batch layout. Training inputs are
+        padded at the end to a multiple of ``pad_multiple`` tokens."""
+        if mask is not None and mask not in sparse.MASKS:
+            raise ValueError(f"sparse mask must be one of {sparse.MASKS} or None, got {mask!r}")
+        if mask is not None and self.llm.config._attn_implementation != sparse.ATTN_NAME:
+            raise ValueError(f"the {mask} mask needs the LLM loaded with attn: {sparse.ATTN_NAME}")
+        if block_size < 16 or pad_multiple < 1:
+            raise ValueError("block_size must be at least 16 and pad_multiple at least 1")
+        self.sparse_mask = mask
+        self.sparse_block = block_size
+        self.sparse_pad = pad_multiple
+
+    def segment_runs(self, batch: list[dict], with_answers: bool) -> list[list[sparse.Run]]:
+        """Kind, channel and length of every run of tokens of this batch (``sparse.segment_runs``)."""
+        return sparse.segment_runs(self.tokenizer, self.patch_size, batch, with_answers)
+
+    def _sparse_inputs(self, batch, inputs_embeds, attention_mask, labels):
+        """Packed inputs with the channel BlockMask in place of the 2D mask, padded to ``sparse_pad``."""
+        runs = self.segment_runs(batch, with_answers=True)
+        got, expect = [sum(n for _, _, n in r) for r in runs], attention_mask.sum(1).tolist()
+        if got != expect:
+            raise RuntimeError(f"token layout {got} disagrees with the assembled inputs {expect}")
+        extra = (-inputs_embeds.shape[1]) % self.sparse_pad
+        inputs_embeds = F.pad(inputs_embeds, (0, 0, 0, extra))
+        labels = F.pad(labels, (0, extra), value=-100)
+        layout = sparse.layout_from_runs(runs, length=inputs_embeds.shape[1]).to(self.device)
+        return inputs_embeds, sparse.channel_block_mask(layout, self.sparse_block), labels
 
     def set_bf16_compute(self, enabled: bool) -> None:
         """Mixed precision for the trainable parts: the step runs under bf16 autocast and LoRA
@@ -295,6 +331,8 @@ class EfficientSoftPrompt(OpenTSLMSP):
             return self._compute_loss(batch)
 
     def _compute_loss(self, batch: list[dict]) -> torch.Tensor:
+        if self.sparse_mask and self.layout != "packed":
+            raise ValueError("sparse attention needs layout: packed")
         if self.layout == "released" and self.loss_mode == "full":
             return super().compute_loss(batch)
 
@@ -303,6 +341,9 @@ class EfficientSoftPrompt(OpenTSLMSP):
         # nothing when no profiler is running.
         with record_function("assemble_inputs"):
             inputs_embeds, attention_mask, labels = build(batch)
+        if self.sparse_mask:
+            with record_function("sparse_mask"):
+                inputs_embeds, attention_mask, labels = self._sparse_inputs(batch, inputs_embeds, attention_mask, labels)
         if self.loss_mode == "full":
             with record_function("llm_forward"):
                 return self.llm(
@@ -364,6 +405,31 @@ class EfficientSoftPrompt(OpenTSLMSP):
             )
         return self.tokenizer.batch_decode(ids, skip_special_tokens=True)
 
+    @torch.no_grad()
+    def generate_sparse(self, sample: dict, max_new_tokens: int = 64) -> str:
+        """Greedy decoding of one sample under the channel mask: the prompt is prefilled with the
+        BlockMask, and every new token attends to the whole cache, as answer tokens do in training."""
+        if not self.sparse_mask:
+            raise ValueError("generate_sparse needs set_sparse_attention('channel')")
+        embeds, mask = self.pad_and_apply_batch([sample])
+        runs = self.segment_runs([sample], with_answers=False)
+        if sum(n for _, _, n in runs[0]) != int(mask.sum()):
+            raise RuntimeError("token layout disagrees with the assembled prompt")
+        layout = sparse.layout_from_runs(runs).to(self.device)
+        block_mask = sparse.channel_block_mask(layout.padded((-layout.length) % self.sparse_block),
+                                               self.sparse_block, seq_len=layout.length)
+        embed = self.llm.get_input_embeddings()
+        ids: list[int] = []
+        with self._compute_context():
+            out = self.llm(inputs_embeds=embeds, attention_mask=block_mask, use_cache=True)
+            for _ in range(max_new_tokens):
+                nxt = out.logits[:, -1].argmax(-1)
+                ids.append(int(nxt))
+                if ids[-1] == self.tokenizer.eos_token_id:
+                    break
+                out = self.llm(inputs_embeds=embed(nxt)[:, None], past_key_values=out.past_key_values, use_cache=True)
+        return self.tokenizer.decode(ids, skip_special_tokens=True)
+
 
 def fake_quant(x: torch.Tensor, low: float, high: float, bits: int) -> torch.Tensor:
     """Uniform quantization of ``x`` to ``2**bits`` levels between ``low`` and ``high`` (values
@@ -387,13 +453,17 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
-    encoder_checkpointing, liger, tiled_mlp_chunk. ``type: flamingo`` builds the Flamingo model
-    instead (models/flamingo.py, its own keys).
+    encoder_checkpointing, liger, tiled_mlp_chunk. ``attn: flex_channel`` with
+    ``sparse: {mask: channel, block: 128, pad_multiple: 128}`` turns on Technique 4
+    (models/sparse.py). ``type: flamingo`` builds the Flamingo model instead
+    (models/flamingo.py, its own keys).
     """
     if cfg.get("type", "softprompt") == "flamingo":
         from efficient_tslm.models.flamingo import build_flamingo  # needs the "flamingo" extra
 
         return build_flamingo(cfg, device)
+    if cfg.get("attn") == sparse.ATTN_NAME:
+        sparse.register()
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
         device,
@@ -422,4 +492,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
         model.reinit_position_embedding(float(cfg["pos_init_std"]))
     if cfg.get("token_norm") is not None:
         model.set_token_norm(float(cfg["token_norm"]))
+    if cfg.get("sparse"):
+        sp = cfg["sparse"]
+        model.set_sparse_attention(sp.get("mask", "channel"), block_size=int(sp.get("block", 128)),
+                                   pad_multiple=int(sp.get("pad_multiple", 128)))
     return model

@@ -12,7 +12,12 @@ pytest.importorskip("einops_exts", reason='needs the "flamingo" extra')
 
 from conftest import tiny_tokenizer  # noqa: E402
 
-from efficient_tslm.models.flamingo import AVERAGE, LEARNED, NO_MEDIA, EfficientFlamingo  # noqa: E402
+from efficient_tslm.models.flamingo import (  # noqa: E402
+    AVERAGE,
+    LEARNED,
+    NO_MEDIA,
+    EfficientFlamingo,
+)
 
 
 def tiny_flamingo(media_chunks: str = "per_series", every: int = 1, seed: int = 0) -> EfficientFlamingo:

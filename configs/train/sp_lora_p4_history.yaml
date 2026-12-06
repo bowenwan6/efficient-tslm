@@ -1,0 +1,22 @@
+# Technique 4 baseline. Stages 3-4 with the whole 10-cycle history: all 600 steps of each window,
+# 6,000 per channel, 49,500 time-series tokens at 4 samples per token (about 50k tokens per input).
+# Dense SDPA attention with the Technique 1 memory switches. sp_lora_p4_history_channel differs
+# only in the attention.
+inherit: base.yaml
+name: sp_lora_p4_history
+model:
+  patch_size: 4
+  max_patches: 2048
+  gradient_checkpointing: true
+  encoder_checkpointing: true
+  tiled_mlp_chunk: 4096
+  bf16_compute: true
+  pos_init_std: 0.02
+data:
+  stages: [3, 4]
+  history_steps_per_cycle: 600
+train:
+  batch_size: 1
+  max_steps: 1500
+  schedule: steps
+  num_workers: 2

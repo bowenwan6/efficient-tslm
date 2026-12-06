@@ -1,0 +1,8 @@
+# Technique 4: sp_lora_p4_history with the channel mask. Each channel's text line and series tokens
+# attend to the header and to their own channel; the header, question and answer attend to every
+# earlier token (models/sparse.py). At 50k tokens the mask keeps about 5% of the 128 x 128 blocks.
+inherit: sp_lora_p4_history.yaml
+name: sp_lora_p4_history_channel
+model:
+  attn: flex_channel
+  sparse: {mask: channel, block: 128, pad_multiple: 128}
