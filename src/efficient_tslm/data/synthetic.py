@@ -4,14 +4,29 @@
 for its memory table (Table 11): ``num_series`` random series of ``length`` points, each
 with a "mean / std" sentence. ``enginemt_like_sample`` has the EngineMT-QA shape (33 channels)
 with a chosen length per channel, so the time-series token count is 33 * length / patch_size.
+``enginemt_history_sample`` is a stage-3 EngineMT question over a 10-cycle history, built by
+data/enginemt.py itself from random windows, so its text is the real prompt (Technique 4 inputs).
 """
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
+import h5py
 import numpy as np
 import torch
 
-from efficient_tslm.data.enginemt import NUM_CHANNELS
+from efficient_tslm.data.enginemt import (
+    CYCLES_PER_HISTORY,
+    NUM_CHANNELS,
+    WINDOW_STEPS,
+    EngineMTQADataset,
+    QAPair,
+)
+
+HISTORY_QUESTION = ("Based on the sensor signals of these ten operating cycles, which component is most likely to "
+                    "fail first? Options: a) fan b) high-pressure compressor c) low-pressure turbine")
 
 
 def _series(rng: np.random.Generator, length: int) -> tuple[np.ndarray, float, float]:
@@ -75,3 +90,23 @@ def enginemt_like_sample(
         "post_prompt": "What is the trend of the engine signal over this window?\nAnswer:",
         "answer": answer + eos_token,
     }
+
+
+def enginemt_history_sample(
+    history_steps: int, eos_token: str, seed: int = 0, question: str = HISTORY_QUESTION, answer: str = "b"
+) -> dict:
+    """A stage-3 question over a 10-cycle history: ``history_steps`` steps of every cycle, so
+    10 x ``history_steps`` per channel (600: the whole history). The windows are random, written to
+    a temporary HDF5 file (10 x 600 x 33 floats, 0.8 MB) and read back by ``EngineMTQADataset``,
+    so the header, the channel lines and the question are the prompt the model is trained on."""
+    windows = np.random.default_rng(seed).normal(size=(CYCLES_PER_HISTORY, WINDOW_STEPS, NUM_CHANNELS))
+    pair = QAPair(row=0, ids=tuple(range(1, CYCLES_PER_HISTORY + 1)), stage=3, attribute="close",
+                  question=question, answer=answer)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "time_series_data.h5"
+        with h5py.File(path, "w") as f:
+            f.create_dataset("seq_data", data=windows.astype(np.float32))
+        dataset = EngineMTQADataset([pair], path, history_steps=history_steps, eos_token=eos_token)
+        sample = dataset[0]
+        del dataset  # closes the file before the folder goes
+    return sample

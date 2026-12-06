@@ -23,6 +23,11 @@ predictions keep the question's ids, so they pair with a normal run (use ``--out
 only (``--token-quant series``), or the text embeddings as well with their own scale
 (``separate``) or one scale for both (``shared``). If the answers do not depend on the series,
 quantizing its tokens costs nothing, whatever the bit width.
+
+A model trained with the channel mask (``sparse:`` in its config, Technique 4) answers under the
+mask, one question at a time (``generate_sparse``; ``--batch-size`` then only sets how often
+progress is printed). ``--dense-inference`` turns the mask off, so the same weights answer with
+dense attention, in batches.
 """
 
 from __future__ import annotations
@@ -59,6 +64,8 @@ def main() -> None:
     ap.add_argument("--token-quant", choices=["series", "separate", "shared"], default="series",
                     help="series: time-series tokens only; separate/shared: text embeddings too, with their own or one scale")
     ap.add_argument("--calibration-samples", type=int, default=64)
+    ap.add_argument("--dense-inference", action="store_true",
+                    help="a model trained with the channel mask answers with dense attention")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
     per_stage = {
@@ -77,6 +84,16 @@ def main() -> None:
         model.load_from_file(args.checkpoint)
     model.set_gradient_checkpointing(False)
     model.eval()
+    sparse_mask = getattr(model, "sparse_mask", None)
+    if sparse_mask and args.dense_inference:
+        model.set_sparse_attention(None)
+        sparse_mask = None
+    print(f"attention: {cfg['model'].get('attn', 'eager')}, mask: {sparse_mask or 'none'}", flush=True)
+
+    def answer(batch: list[dict], max_new: int) -> list[str]:
+        if sparse_mask:  # the channel mask is built per question
+            return [model.generate_sparse(s, max_new_tokens=max_new) for s in batch]
+        return model.generate_left_padded(batch, max_new_tokens=max_new)
 
     split = json.loads(Path(data["split"]).read_text())
     pairs = read_split_pairs(data["root"], split, "test")
@@ -113,7 +130,7 @@ def main() -> None:
             ids = idx[start : start + size]
             batch = [sample_at(i) for i in ids]
             with torch.inference_mode():
-                preds = model.generate_left_padded(batch, max_new_tokens=max_new)
+                preds = answer(batch, max_new)
             for i, s, pred in zip(ids, batch, preds):
                 pred = pred.strip()
                 record = {"index": i, "ids": list(chosen[i].ids), "row": s["row"], "stage": s["stage"], "attribute": s["attribute"],
@@ -137,6 +154,9 @@ def main() -> None:
             f.write(json.dumps(r) + "\n")
     write_json(out / "metrics.json", {"metrics": metrics, "checkpoint": args.checkpoint,
                                       "per_stage": per_stage, "stages": data.get("stages"), "signal_from": args.signal_from, "token_quantization": quantization,
+                                      "attention": {"attn": cfg["model"].get("attn", "eager"), "sparse_mask": sparse_mask,
+                                                    "dense_inference": args.dense_inference,
+                                                    "history_steps_per_cycle": data.get("history_steps_per_cycle")},
                                       "env": env_info()})
     print(json.dumps(metrics, indent=2))
 

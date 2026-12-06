@@ -9,7 +9,8 @@ Hugging Face dataset ``pandalin98/EngineMT-QA``:
   ``attribute`` (``open`` or ``close``).
 
 Stages 3-4 refer to ten windows. Like ITFormer (``dataset/dataset.py``) we keep the first 60
-steps of each and concatenate them into one 600-step input.
+steps of each and concatenate them into one 600-step input by default; ``history_steps_per_cycle``
+keeps more of every window (600: the whole history, 6,000 steps per channel).
 """
 
 from __future__ import annotations
@@ -114,12 +115,12 @@ class WindowReader:
             self._pid = os.getpid()
         return self._file["seq_data"]
 
-    def read(self, ids: tuple[int, ...]) -> np.ndarray:
+    def read(self, ids: tuple[int, ...], steps_per_cycle: int = WINDOW_STEPS // CYCLES_PER_HISTORY) -> np.ndarray:
+        """One window ``[600, 33]``, or the first ``steps_per_cycle`` steps of each window of a history, in order."""
         seq = self._seq()
         if len(ids) == 1:
             return np.asarray(seq[ids[0] - 1], dtype=np.float32)
-        cut = WINDOW_STEPS // CYCLES_PER_HISTORY
-        return np.concatenate([np.asarray(seq[i - 1, :cut]) for i in ids]).astype(np.float32)
+        return np.concatenate([np.asarray(seq[i - 1, :steps_per_cycle]) for i in ids]).astype(np.float32)
 
 
 class EngineMTQADataset(Dataset):
@@ -153,6 +154,7 @@ class EngineMTQADataset(Dataset):
         stats_text_dropout: float = 0.0,
         stats_text_mismatch: float = 0.0,
         seed: int = 0,
+        history_steps: int = WINDOW_STEPS // CYCLES_PER_HISTORY,
     ):
         if use_signal and h5_path is None:
             raise ValueError("h5_path is required when use_signal is True")
@@ -172,6 +174,9 @@ class EngineMTQADataset(Dataset):
         self.stats_text_dropout = stats_text_dropout
         self.stats_text_mismatch = stats_text_mismatch
         self.seed = seed
+        if not 1 <= history_steps <= WINDOW_STEPS:
+            raise ValueError(f"history_steps must be between 1 and {WINDOW_STEPS}")
+        self.history_steps = history_steps
         self._by_stage: dict[int, list[int]] = {}
         if stats_text_mismatch > 0:
             for i, pair in enumerate(pairs):
@@ -210,7 +215,7 @@ class EngineMTQADataset(Dataset):
             header = (
                 f"The following are sensor signals from one turbofan engine: {NUM_CHANNELS} channels "
                 f"covering {CYCLES_PER_HISTORY} operating cycles, "
-                f"{WINDOW_STEPS // CYCLES_PER_HISTORY} time steps from each."
+                f"{self.history_steps} time steps from each."
             )
         else:
             header = (
@@ -232,14 +237,14 @@ class EngineMTQADataset(Dataset):
         if not self.use_signal:
             return sample
 
-        window = self.reader.read(p.ids)  # [600, 33]
+        window = self.reader.read(p.ids, self.history_steps)  # [600, 33], or [10 x history_steps, 33]
         if self.denoise:
-            seg = WINDOW_STEPS // CYCLES_PER_HISTORY if history else None
+            seg = self.history_steps if history else None
             window = wavelet_denoise(window, segment_len=seg, **self.denoise)
         series, texts = [], []
         with_stats = self.shows_stats_text(p)
         donor = self.stats_donor(idx) if with_stats and self.stats_text_mismatch > 0 else None
-        shown = self.reader.read(self.pairs[donor].ids) if donor is not None else window
+        shown = self.reader.read(self.pairs[donor].ids, self.history_steps) if donor is not None else window
         sample["stats_text_shown"] = with_stats
         sample["stats_text_own"] = donor is None
         for c in range(window.shape[1]):
@@ -269,9 +274,11 @@ def dataset_from_config(
         stats_text=bool(data.get("stats_text", True)), normalize=str(data.get("normalize", "window")),
         stats_text_dropout=float(data.get("stats_text_dropout", 0.0)) if train else 0.0,
         stats_text_mismatch=float(data.get("stats_text_mismatch", 0.0)) if train else 0.0, seed=seed,
+        history_steps=int(data.get("history_steps_per_cycle") or WINDOW_STEPS // CYCLES_PER_HISTORY),
     )
 
 
 def collate(batch: list[dict]) -> list[dict]:
-    """OpenTSLMSP takes a list of sample dicts; every EngineMT input is 600 steps."""
+    """OpenTSLMSP takes a list of sample dicts; every EngineMT input is 600 steps (histories:
+    10 x ``history_steps_per_cycle``)."""
     return batch
