@@ -11,6 +11,7 @@ venv/
 
 # Data, checkpoints and run outputs (results/ CSVs and plots are committed)
 data/raw/
+data/computed/
 runs/
 checkpoints/
 wandb/

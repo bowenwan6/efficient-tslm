@@ -176,6 +176,32 @@ class EfficientSoftPrompt(OpenTSLMSP):
             else:
                 self.encoder.pos_embed.zero_()
 
+    def enable_level_bypass(self) -> None:
+        """Give the language model each patch's mean and standard deviation next to its token.
+
+        The encoder cannot pass on how large a signal is: its patch embedding has no bias and is
+        followed by a LayerNorm, so with a small position embedding a series and twice that series
+        give almost the same tokens. This adds a linear map of (patch mean, patch std), computed
+        from the encoder's input, to every projected token. The map lives in the projector module,
+        so it is trained and saved with it."""
+        if hasattr(self.projector, "level"):
+            return
+        self.projector.level = torch.nn.Linear(2, self.llm.config.hidden_size).to(self.device)
+        seen: dict = {}
+
+        def remember(module, args):
+            patches = args[0].reshape(args[0].shape[0], -1, self.patch_size)
+            seen["stats"] = torch.stack([patches.mean(-1), patches.std(-1)], dim=-1)
+
+        def add(module, args, out):
+            stats = seen.pop("stats", None)
+            if stats is None or stats.shape[:2] != out.shape[:2]:
+                return out
+            return out + module.level(stats.to(module.level.weight.dtype)).to(out.dtype)
+
+        self.encoder.register_forward_pre_hook(remember)
+        self.projector.register_forward_hook(add)
+
     def set_token_norm(self, target: float | None) -> None:
         """Rescale every time-series token to L2 norm ``target`` before it enters the language
         model (``None``: as the projector gives them, about 15-23 against about 0.9 for a text
@@ -453,7 +479,7 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
-    encoder_checkpointing, liger, tiled_mlp_chunk. ``attn: flex_channel`` with
+    encoder_checkpointing, liger, tiled_mlp_chunk, level_bypass. ``attn: flex_channel`` with
     ``sparse: {mask: channel, block: 128, pad_multiple: 128}`` turns on Technique 4
     (models/sparse.py). ``type: flamingo`` builds the Flamingo model instead
     (models/flamingo.py, its own keys).
@@ -490,6 +516,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     model.set_bf16_compute(bool(cfg.get("bf16_compute", False)))
     if cfg.get("pos_init_std") is not None:
         model.reinit_position_embedding(float(cfg["pos_init_std"]))
+    if cfg.get("level_bypass"):
+        model.enable_level_bypass()
     if cfg.get("token_norm") is not None:
         model.set_token_norm(float(cfg["token_norm"]))
     if cfg.get("sparse"):
