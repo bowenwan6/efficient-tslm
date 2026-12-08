@@ -50,6 +50,8 @@ with Llama-3.2-1B and the EngineMT-QA turbofan benchmark we
 
 ## Results at a glance
 
+[December A100 experiments: full-history inference, signal swaps and cycle-token masks](results/coffee_inference/README.md)
+
 Measurements on H200 cards, November 8 to 18, 2026. The before/after comparisons for the report
 will be repeated on an L4; [details, tables and checks are below](#results).
 
