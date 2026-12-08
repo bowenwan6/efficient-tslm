@@ -1,0 +1,11 @@
+# Ten consecutive cycle tokens per channel; the prompt carries channel names only.
+inherit: sp_lora_p60_pos002.yaml
+name: sp_stage3_cycle
+data:
+  stages: [3]
+  history_steps_per_cycle: 60
+  stats_text: false
+train:
+  batch_size: 8
+  max_steps: 1500
+  schedule: steps

@@ -1,0 +1,58 @@
+{
+ "longest_input": {
+  "history_steps": 600,
+  "tokens": 50196,
+  "expected_history_steps": 600
+ },
+ "G1": {
+  "pass": false,
+  "counts": {
+   "passed": 111
+  },
+  "g1_tests_passed": [
+   "tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[40]",
+   "tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[150]",
+   "tests/test_sparse.py::test_g1_training_step_on_cuda",
+   "tests/test_sparse_gate.py::test_g1_needs_all_three_gpu_tests_and_no_failure[text0]",
+   "tests/test_sparse_gate.py::test_g1_needs_all_three_gpu_tests_and_no_failure[text1]",
+   "tests/test_sparse_gate.py::test_g1_needs_all_three_gpu_tests_and_no_failure[text2]"
+  ],
+  "gpu_tests_skipped": [],
+  "kernel_max_abs_err": {
+   "flex_causal@5646": 0.00390625,
+   "flex_channel@5646": 0.001953125,
+   "flex_causal@15546": 0.00390625,
+   "flex_channel@15546": 0.00390625,
+   "flex_causal@30396": 0.00390625,
+   "flex_causal@50196": 0.00390625
+  }
+ },
+ "G2": {
+  "pass": false,
+  "fwd_bwd_speedup": 1.204,
+  "line": 5.0
+ },
+ "G3": {
+  "pass": false,
+  "step_speedup": 1.0660798020770403,
+  "memory_vs_dense": 1.0034733185980425,
+  "lines": {
+   "speedup": 1.8,
+   "memory": 1.05
+  },
+  "compiled_graphs": {
+   "dense": "0",
+   "channel": "0"
+  }
+ },
+ "not_ok_at_longest": [],
+ "gate": {
+  "pass": false,
+  "kernel_line": 3.0
+ },
+ "files": {
+  "pytest": "$SPARSE_WORK/logs/g0_pytest.log",
+  "kernel": "$SPARSE_WORK/results/kernel/20261207-000834_sparse_kernel.csv",
+  "steps": "$SPARSE_WORK/results/steps/20261207-000957_sp_lora_p4_history_channel_steps.csv"
+ }
+}
