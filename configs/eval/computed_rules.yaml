@@ -385,6 +385,12 @@ long_runs:
   # of released_seed0_e8. Bowen: DeepStack is tested later, and the GPUs go back once the seed pairs
   # are done. deepstack_seed1_e8, deepstack_seed0_e8 and mix_seed1_e8 are not run, so the exploration
   # comparisons and the DeepStack verdict are not given here. The seed pairs and their rules stay.
+  # Changed on 2026-12-09 (about 20:00 UTC), before the result of released_seed0_e8 was looked at (its
+  # evaluation ended at about 19:59 UTC). Bowen (about 19:56 UTC): two seeds are enough, seed 2 is not
+  # run. bypass_seed2_e8 was stopped in training (step 20,800 of 27,792) and released_seed2_e8 never
+  # started; neither is used. The seeds are 1 and 0. Seed 1 stays left out (above), so the fix 1
+  # verdict on seeds 0 and 1 reads "too few seeds" and the loss rule "too few runs on one side"; seed
+  # 0's pair is reported with its comparison, its checks and its too-short verdict.
   min_seeds: 3
   min_runs_each_side: 2
   converge_delta: 0.02
