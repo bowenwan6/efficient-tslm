@@ -1,0 +1,75 @@
+{
+  "config": {
+    "data": {
+      "denoise": null,
+      "history_steps_per_cycle": 60,
+      "max_train_pairs": null,
+      "normalize": "none",
+      "questions": "data/computed/computed_v3.json",
+      "root": "data/raw/enginemt",
+      "split": "data/splits/clean_v1.json",
+      "stages": null,
+      "stats_text": false,
+      "stats_text_dropout": 0.0,
+      "stats_text_mismatch": 0.0,
+      "task": "computed",
+      "use_signal": true
+    },
+    "model": {
+      "attn": "sdpa",
+      "bf16_compute": true,
+      "condition_residual": null,
+      "encoder_checkpointing": false,
+      "gradient_checkpointing": false,
+      "layout": "packed",
+      "level_bypass": false,
+      "llm_id": "unsloth/Llama-3.2-1B",
+      "lora": {
+        "alpha": 32,
+        "dropout": 0.0,
+        "enabled": true,
+        "r": 16
+      },
+      "loss": "answer_only",
+      "max_patches": 1024,
+      "patch_size": 60,
+      "pos_init_std": 0.02,
+      "tiled_mlp_chunk": null,
+      "token_norm": null
+    },
+    "name": "sp_computed_qa",
+    "train": {
+      "batch_size": 8,
+      "epochs": 4,
+      "grad_accum": 1,
+      "grad_clip": 1.0,
+      "log_every": 20,
+      "lora_frozen_steps": 0,
+      "lr_encoder": 0.0002,
+      "lr_lora": 0.0001,
+      "lr_projector": 0.0001,
+      "max_minutes": 0,
+      "max_steps": null,
+      "num_workers": 8,
+      "probe_samples": 32,
+      "save_every": 0,
+      "save_initial": true,
+      "schedule": "epoch",
+      "seed": 1,
+      "warmup_frac": 0.03,
+      "weight_decay": 0.01
+    }
+  },
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.18.0",
+    "python": "3.12.3",
+    "time_utc": "2026-12-09T05:50:51+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.3"
+  }
+}

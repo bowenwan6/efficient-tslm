@@ -1,0 +1,90 @@
+{
+ "far_shift_follow": {
+  "questions": 1202,
+  "A": 0.2679,
+  "B": 0.1622,
+  "B_minus_A": -0.1057,
+  "low": -0.129,
+  "high": -0.0824
+ },
+ "far_shift_follow_not_a_condition_channel": {
+  "questions": 849,
+  "A": 0.2839,
+  "B": 0.1614,
+  "B_minus_A": -0.1225,
+  "low": -0.1531,
+  "high": -0.0919
+ },
+ "asked_mask_drop": {
+  "questions": 3362,
+  "A": 0.0181,
+  "B": 0.2168,
+  "B_minus_A": 0.1987,
+  "low": 0.1785,
+  "high": 0.2189
+ },
+ "asked_mask_drop_by_type": {
+  "change": {
+   "questions": 1172,
+   "A": -0.0068,
+   "B": 0.0085,
+   "B_minus_A": 0.0154,
+   "low": 0.0017,
+   "high": 0.0299
+  },
+  "highest": {
+   "questions": 988,
+   "A": 0.004,
+   "B": 0.5435,
+   "B_minus_A": 0.5395,
+   "low": 0.497,
+   "high": 0.582
+  },
+  "level": {
+   "questions": 1202,
+   "A": 0.0541,
+   "B": 0.1514,
+   "B_minus_A": 0.0973,
+   "low": 0.0616,
+   "high": 0.1331
+  }
+ },
+ "asked_share": {
+  "questions": 3362,
+  "A": 0.0835,
+  "B": 0.0876,
+  "B_minus_A": 0.004,
+  "low": 0.0009,
+  "high": 0.0073
+ },
+ "accuracy": {
+  "change": {
+   "A": 0.5444,
+   "B": 0.7969,
+   "chance": 0.3333
+  },
+  "highest": {
+   "A": 0.2439,
+   "B": 0.7298,
+   "chance": 0.25
+  },
+  "level": {
+   "A": 0.6323,
+   "B": 0.7246,
+   "chance": 0.25
+  },
+  "pooled": {
+   "A": 0.4875,
+   "B": 0.7513,
+   "chance": 0.2791
+  }
+ },
+ "checks": {
+  "far_shift_gain": false,
+  "asked_mask_drop_gain": true,
+  "asked_share_gain": true,
+  "accuracy_kept": true
+ },
+ "verdict": "does not work",
+ "reason": "the whole interval of the far-shift gain is below the required gain"
+}
