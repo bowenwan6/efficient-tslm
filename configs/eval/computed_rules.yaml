@@ -239,3 +239,31 @@ rotation_precheck:
 deepstack_runs:
   comparison_section: gpu_comparison
   deepstack_encoder_layers: [1, 3, 5]
+
+# ---- More seeds of fix 1. Added on 2026-12-09 (about 08:30 UTC), after the results of mix_runs were
+# read and before any arm of deepstack_runs or of this section was trained.
+# The seed-1 replicate failed its rule: gpu_comparison released_seed1 -> bypass_seed1 says "does not
+# work". Each arm reads the series in one of the two seeds and not in the other (asked-channel mask
+# drop: released 0.018 at seed 0, 0.217 at seed 1; bypass 0.288 at seed 0, 0.042 at seed 1), so one
+# comparison per seed cannot say whether the bypass helps. Two more seeds of each arm:
+#   released_seed3, bypass_seed3, released_seed4, bypass_seed4   (configs and evaluation as gpu_runs)
+# This changes the order of deepstack_runs: released_seed2, bypass_seed2, released_seed3,
+# bypass_seed3, released_seed4, bypass_seed4, then deepstack, deepstack_seed1, then mix_seed1.
+# The replication of the main result comes before the exploration arms; if time runs short, the
+# exploration arms are the ones left out. Arms run one per GPU, each only if it ends before the
+# node is due back.
+# A run "reads the asked channel" if its asked-channel mask drop (accuracy on the test questions minus
+# accuracy with only the asked channels' series tokens hidden) is at least read_threshold. The runs so
+# far give 0.018, 0.024 and 0.042 or 0.217 and 0.288; the threshold sits between them and is fixed
+# before seeds 2-4 are seen.
+# Verdict over the seeds where both arms finished (at least min_seeds of them, seeds 0 and 1
+# included, otherwise "too few seeds"):
+#   "the bypass makes reading more likely"             bypass reads in at least 2 more seeds than released
+#   "reading depends on the seed, not on the bypass"    the two counts differ by at most 1
+#   "the bypass makes reading less likely"             released reads in at least 2 more seeds
+# Also reported, no verdict: per seed, accuracy, far-shift follow rate, mask drop, A1 difference and
+# the gpu_comparison verdict of released_seedS -> bypass_seedS; mean and range per arm.
+# Prediction, not a rule: "reading depends on the seed, not on the bypass".
+seed_runs:
+  read_threshold: 0.10
+  min_seeds: 4
