@@ -463,3 +463,20 @@ def test_attention_checks_run_on_a_gpu_in_bf16(setup, make_model, tmp_path):
     assert report["A1"]["plain"]["difference"] == 0 and len(report["per_question"]) == 6
     loss = model.compute_loss([{**s, "answer": s["answer"] + "</s>"} for _, s in jobs[:2]])
     assert torch.isfinite(loss)
+
+
+def test_bypass_leaves_initial_weights_and_batch_order_alone(setup, make_model, tmp_path):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:12], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    ConditionModel.fit(windows, steps=20, hidden=16).save(tmp_path / "condition.pt")
+    draws = []
+    for arm in ("plain", "bypass", "residual"):
+        model = make_model(patch_size=60, seed=0)
+        if arm != "plain":
+            model.enable_level_bypass(ConditionModel.load(tmp_path / "condition.pt") if arm == "residual" else None)
+        draws.append((torch.cat([p.detach().flatten() for p in model.encoder.parameters()]), torch.rand(4)))
+    for weights, after in draws[1:]:
+        assert torch.equal(weights, draws[0][0]) and torch.equal(after, draws[0][1])

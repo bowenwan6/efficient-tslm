@@ -102,7 +102,8 @@ class ConditionModel(nn.Module):
     @classmethod
     def load(cls, path: str | Path) -> ConditionModel:
         saved = torch.load(path, map_location="cpu", weights_only=False)
-        model = cls(saved["n_channels"], tuple(saved["condition_channels"]), saved["hidden"])
+        with torch.random.fork_rng(devices=[]):   # loading leaves the global random generator alone
+            model = cls(saved["n_channels"], tuple(saved["condition_channels"]), saved["hidden"])
         model.load_state_dict(saved["state"])
         return model.freeze()
 

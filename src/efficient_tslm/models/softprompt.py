@@ -192,7 +192,10 @@ class EfficientSoftPrompt(OpenTSLMSP):
         standardises its inputs with ``fit_level_statistics`` (training data only)."""
         if hasattr(self.projector, "level"):
             return
-        self.projector.level = LevelBypass(self.llm.config.hidden_size, self.patch_size, condition).to(self.device)
+        # built without drawing from the global random generator, so that a run with the bypass sees
+        # the same initial weights and the same batch order as the same run without it
+        with torch.random.fork_rng(devices=[]):
+            self.projector.level = LevelBypass(self.llm.config.hidden_size, self.patch_size, condition).to(self.device)
         self._level_inputs: dict = {}
 
         def remember(module, args):
