@@ -406,3 +406,60 @@ def test_a_config_with_task_computed_gets_the_question_file(setup, tmp_path):
     assert len(dataset_from_config([], data)) == 10
     blind = dataset_from_config([], {**data, "use_signal": False}, train=True)
     assert not blind.use_signal and blind[0]["time_series"] == []
+
+
+def test_bypass_and_condition_model_survive_a_checkpoint(setup, make_model, tmp_path):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:12], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    condition = ConditionModel.fit(windows, steps=50, hidden=16)
+    condition.save(tmp_path / "condition.pt")
+
+    def build(fitted):
+        model = make_model(patch_size=60)   # same base language model; the checkpoint holds the rest
+        model.enable_level_bypass(ConditionModel.load(tmp_path / "condition.pt") if fitted else ConditionModel(CHANNELS, hidden=16).freeze())
+        return model
+
+    first = build(True)
+    first.fit_level_statistics([ds[i] for i in range(6)])
+    with torch.no_grad():
+        first.projector.level.linear.weight.normal_(std=0.3)
+    names = {n for g in first.parameter_groups() for n, p in first.named_parameters() if any(p is q for q in g["params"])}
+    assert "projector.level.linear.weight" in names and not any("condition" in n for n in names)   # the condition model stays frozen
+    first.store_to_file(str(tmp_path / "checkpoint.pt"))
+    second = build(False)
+    with torch.no_grad():   # everything the checkpoint must restore starts out different
+        for p in [*second.encoder.parameters(), *second.projector.parameters()]:
+            p.add_(0.1)
+    second.load_from_file(str(tmp_path / "checkpoint.pt"))
+    level = second.projector.level
+    assert bool(level.fitted) and torch.equal(level.center, first.projector.level.center)
+    batch = [ds[i] for i in range(3)]
+    with torch.no_grad():
+        assert torch.allclose(first.pad_and_apply_batch(batch)[0], second.pad_and_apply_batch(batch)[0], atol=1e-6)
+    loss = first.compute_loss([{**b, "answer": b["answer"] + "</s>"} for b in batch])
+    loss.backward()
+    assert first.projector.level.linear.weight.grad.abs().sum() > 0
+    assert all(p.grad is None for p in first.projector.level.condition.parameters())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU: devices and bf16 of the attention checks")
+def test_attention_checks_run_on_a_gpu_in_bf16(setup, make_model, tmp_path):
+    from efficient_tslm.eval import attention as att
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:6], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    model = make_model(patch_size=60, device="cuda", attn="sdpa")
+    model.enable_level_bypass(ConditionModel.fit(windows, steps=20, hidden=16))
+    model.fit_level_statistics([ds[i] for i in range(4)])
+    model.set_bf16_compute(True)
+    model.eval()
+    jobs = [(i, ds.sample(i)) for i in range(6)]
+    report = att.attention_report(model, model, jobs, ds.questions, att_rules(), batch_size=3, log=lambda m: None)
+    assert report["A1"]["plain"]["difference"] == 0 and len(report["per_question"]) == 6
+    loss = model.compute_loss([{**s, "answer": s["answer"] + "</s>"} for _, s in jobs[:2]])
+    assert torch.isfinite(loss)

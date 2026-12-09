@@ -51,11 +51,67 @@ def ridge_r2(x: np.ndarray, y: np.ndarray) -> float:
     return round(float(model.score(x[half:], y[half:])), 4)
 
 
+def placement_report(series: torch.Tensor, texts: list[str]) -> dict:
+    """Where should a linear path for the patch mean and std enter the released encoder?
+
+    Three places, each tried on a freshly initialised model with a random (not yet trained)
+    linear layer whose output is as large as what it is added to:
+    before the encoder's input LayerNorm (right after the patch embedding), after that LayerNorm
+    (before the transformer layers), and after the projector (models/bypass.py).
+    Read-outs on the tokens that reach the language model: how much a channel's tokens change
+    when it is multiplied by 2, and how well a ridge regression reads each token's own patch mean
+    and patch std from that one token."""
+    n, c, length = series.shape
+    flat = series.reshape(n * c, length)
+    out = {}
+    for place in ("none", "before_input_norm", "after_input_norm", "after_projector"):
+        out[place] = _placement(place, flat, texts)
+        print("placement", place, json.dumps(out[place]), flush=True)
+    return out
+
+
+def _placement(place: str, flat: torch.Tensor, texts: list[str]) -> dict:
+    model = build_standin(texts, pos_init_std=0.02).eval()
+    patch = model.patch_size
+    torch.manual_seed(1)
+    seen: dict = {}
+
+    def stats() -> torch.Tensor:
+        p = seen["x"].reshape(seen["x"].shape[0], -1, patch)
+        return torch.stack([p.mean(-1), p.std(-1)], dim=-1)
+
+    def scaled(lin, like):   # as large as what it is added to
+        return lin(stats()) * like.norm(dim=-1, keepdim=True).mean()
+
+    model.encoder.register_forward_pre_hook(lambda m, a: seen.__setitem__("x", a[0]))
+    if place == "before_input_norm":
+        lin = torch.nn.Linear(2, model.encoder.input_norm.normalized_shape[0])
+        model.encoder.input_norm.register_forward_pre_hook(lambda m, a: (a[0] + scaled(lin, a[0]),))
+    elif place == "after_input_norm":
+        lin = torch.nn.Linear(2, model.encoder.input_norm.normalized_shape[0])
+        model.encoder.input_norm.register_forward_hook(lambda m, a, o: o + scaled(lin, o))
+    elif place == "after_projector":
+        lin = torch.nn.Linear(2, model.llm.config.hidden_size)
+        model.projector.register_forward_hook(lambda m, a, o: o + scaled(lin, o))
+    with torch.no_grad():
+        base = model.projector(model.encoder(flat)).float()
+        feats = stats()
+        twice = model.projector(model.encoder(2 * flat)).float()
+    x = base.reshape(-1, base.shape[-1]).numpy()
+    order = np.random.default_rng(0).permutation(len(x))[:40000]
+    return {
+        "token_change_when_channel_times_2": round(float(rel_change(base, twice).mean()), 4),
+        "patch_mean_r2": ridge_r2(x[order], feats[..., 0].reshape(-1).numpy()[order]),
+        "patch_std_r2": ridge_r2(x[order], feats[..., 1].reshape(-1).numpy()[order]),
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default="data/raw/enginemt")
     ap.add_argument("--questions", default="data/computed/computed_v1.json")
     ap.add_argument("--windows", type=int, default=400)
+    ap.add_argument("--placement", action="store_true", help="only compare where a linear path for patch mean and std can enter")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
@@ -66,6 +122,11 @@ def main() -> None:
     series = torch.stack([torch.as_tensor(ds.reader.read((i,)).T.copy()) for i in ids])     # [n, 33, 600]
     texts = standin_texts(bank)
     report: dict = {"windows": len(ids), "settings": {}}
+    if args.placement:
+        report["placement"] = placement_report(series[:150], texts)
+        if args.out:
+            args.out.write_text(json.dumps(report, indent=1) + "\n")
+        return
     asked = bank["channels"][1]  # a channel without near-copies
 
     for name, pos, bypass in (("pos_std_1.0", None, False), ("pos_std_0.02", 0.02, False), ("pos_std_0.02_level_bypass", 0.02, True)):

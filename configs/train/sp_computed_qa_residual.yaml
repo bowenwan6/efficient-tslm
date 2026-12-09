@@ -1,0 +1,8 @@
+# sp_computed_qa_bypass.yaml plus the operating-condition residual: each token also gets the mean
+# and standard deviation of its patch's residual against the condition model. Fit that first:
+#   python scripts/fit_condition_model.py --questions data/computed/computed_v3.json \
+#       --out data/computed/condition_model.pt
+inherit: sp_computed_qa_bypass.yaml
+name: sp_computed_qa_residual
+model:
+  condition_residual: data/computed/condition_model.pt
