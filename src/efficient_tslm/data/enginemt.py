@@ -270,7 +270,9 @@ def dataset_from_config(
     if data.get("task", "qa") == "computed":  # questions with answers computed from the series
         from efficient_tslm.data.computed import load_computed
 
-        return load_computed(data, "train" if train else "test", eos_token)
+        # data.mix_others_share changes training samples only (data/computed.py)
+        mix = float(data.get("mix_others_share", 0.0)) if train else 0.0
+        return load_computed(data, "train" if train else "test", eos_token, mix_others_share=mix, seed=seed)
     use_signal = bool(data.get("use_signal", True))
     return EngineMTQADataset(
         pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,

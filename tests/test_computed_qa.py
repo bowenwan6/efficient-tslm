@@ -480,3 +480,46 @@ def test_bypass_leaves_initial_weights_and_batch_order_alone(setup, make_model, 
         draws.append((torch.cat([p.detach().flatten() for p in model.encoder.parameters()]), torch.rand(4)))
     for weights, after in draws[1:]:
         assert torch.equal(weights, draws[0][0]) and torch.equal(after, draws[0][1])
+
+
+def test_mixed_windows_change_only_the_channels_not_asked_about(setup):
+    path, _, bank, questions = setup
+    plain = computed.ComputedQADataset(questions, bank, path)
+    mixed = computed.ComputedQADataset(questions, bank, path, mix_others_share=0.5, seed=3)
+    again = computed.ComputedQADataset(questions, bank, path, mix_others_share=0.5, seed=3)
+    picks = range(0, len(questions), max(1, len(questions) // 80))
+    used = 0
+    for idx in picks:
+        q, other = questions[idx], mixed.mix_window(idx)
+        assert other == again.mix_window(idx)  # depends on (seed, idx) only
+        a, b = plain[idx], mixed[idx]
+        assert b["answer"] == a["answer"] and b["reference"] == q["answer"]
+        asked = q["channels"]
+        assert torch.equal(b["time_series"][asked], a["time_series"][asked])
+        if other is None:
+            assert torch.equal(b["time_series"], a["time_series"])
+            continue
+        used += 1
+        assert other != q["window"]
+        rest = [c for c in range(CHANNELS) if c not in asked]
+        source = torch.as_tensor(mixed.reader.read((other,)).T.copy(), dtype=torch.float32)
+        assert torch.equal(b["time_series"][rest], source[rest])
+        shown = b["time_series"].T.numpy().astype(np.float64)
+        assert computed.answer(q, computed.window_features(shown), bank) == q["answer"]
+    assert 0.3 < used / len(picks) < 0.7
+
+
+def test_mixed_windows_reach_training_samples_only(setup, tmp_path):
+    import json
+
+    from efficient_tslm.data.enginemt import dataset_from_config
+
+    path, _, bank, questions = setup
+    qfile = tmp_path / "questions.json"
+    qfile.write_text(json.dumps({"train": questions[:40], "test": questions[40:80], "bank": bank}))
+    data = {"task": "computed", "questions": str(qfile), "root": str(path.parent), "mix_others_share": 0.5}
+    train = dataset_from_config([], data, train=True, seed=1)
+    test = dataset_from_config([], data, train=False, seed=1)
+    assert train.mix_others_share == 0.5 and test.mix_others_share == 0.0
+    assert all(test.mix_window(i) is None for i in range(len(test)))
+    assert any(train.mix_window(i) is not None for i in range(len(train)))

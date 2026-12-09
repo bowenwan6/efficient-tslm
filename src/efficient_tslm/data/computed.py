@@ -297,20 +297,27 @@ class ComputedQADataset(Dataset):
     reference is recomputed for the series the model is shown."""
 
     def __init__(self, questions: list[dict], bank: dict, h5_path: str | Path | None, *,
-                 use_signal: bool = True, eos_token: str = ""):
+                 use_signal: bool = True, eos_token: str = "", mix_others_share: float = 0.0, seed: int = 0):
         self.questions, self.bank = questions, bank
         self.reader = WindowReader(h5_path) if h5_path is not None else None
         self.use_signal = use_signal
         self.eos_token = eos_token
+        # mix_others_share (training only): in this share of the samples every channel the question
+        # does not ask about comes from another window of the same side, so the other channels no
+        # longer tell the asked channel's level. Which samples and which window depend on (seed, idx).
+        self.mix_others_share, self.seed = float(mix_others_share), int(seed)
+        self.windows = sorted({q["window"] for q in questions})
 
     def __len__(self) -> int:
         return len(self.questions)
 
     def sample(self, idx: int, series_from: int | None = None, shift: float | None = None,
-               change: dict | None = None) -> dict:
+               change: dict | None = None, others_from: int | None = None) -> dict:
         """The question with its own series, or with another window's (``series_from``), or with one
         channel changed: ``shift`` adds a constant to the asked channel, ``change`` is a dict
-        (channel, add, mul). A shift stored with a training question applies to its own series."""
+        (channel, add, mul). A shift stored with a training question applies to its own series.
+        ``others_from``: every channel the question does not ask about comes from that window (the
+        answer depends on the asked channels only, so it stays)."""
         q = self.questions[idx]
         reference, window = q["answer"], None
         if shift is not None:
@@ -319,6 +326,10 @@ class ComputedQADataset(Dataset):
             change = q.get("shift")
         if self.use_signal:
             window = self.reader.read((series_from or q["window"],)).copy()
+            if others_from is not None:
+                others = np.ones(window.shape[1], dtype=bool)
+                others[q["channels"]] = False
+                window[:, others] = self.reader.read((others_from,))[:, others]
             if change is not None:
                 c = change["channel"]
                 window[:, c] = window[:, c] * change.get("mul", 1.0) + change.get("add", 0.0)
@@ -342,8 +353,21 @@ class ComputedQADataset(Dataset):
             out["time_series"] = torch.as_tensor(window.T.copy(), dtype=torch.float32)
         return out
 
+    def mix_window(self, idx: int) -> int | None:
+        """The window the other channels of sample ``idx`` come from under ``mix_others_share``, or None."""
+        if self.mix_others_share <= 0 or not self.use_signal or len(self.windows) < 2:
+            return None
+        rng = random.Random(f"mix:{self.seed}:{idx}")
+        if rng.random() >= self.mix_others_share:
+            return None
+        own = self.questions[idx]["window"]
+        other = own
+        while other == own:
+            other = rng.choice(self.windows)
+        return other
+
     def __getitem__(self, idx: int) -> dict:
-        return self.sample(idx)
+        return self.sample(idx, others_from=self.mix_window(idx))
 
     def shift_for(self, idx: int) -> float | None:
         """A constant that moves a ``level`` question's channel mean to the middle of a neighbouring range."""
@@ -385,13 +409,15 @@ class ComputedQADataset(Dataset):
         raise ValueError(name)
 
 
-def load_computed(data: dict, side: str, eos_token: str = "") -> ComputedQADataset:
-    """The dataset of one side ("train" or "test") of the question file a ``data:`` section names."""
+def load_computed(data: dict, side: str, eos_token: str = "", mix_others_share: float = 0.0,
+                  seed: int = 0) -> ComputedQADataset:
+    """The dataset of one side ("train" or "test") of the question file a ``data:`` section names.
+    ``mix_others_share`` is passed by the training loader only (``data.mix_others_share``)."""
     import json
 
     stored = json.loads(Path(data["questions"]).read_text())
     use_signal = bool(data.get("use_signal", True))
     return ComputedQADataset(
         stored[side], stored["bank"], Path(data["root"]) / "time_series_data.h5" if use_signal else None,
-        use_signal=use_signal, eos_token=eos_token,
+        use_signal=use_signal, eos_token=eos_token, mix_others_share=mix_others_share, seed=seed,
     )
