@@ -207,6 +207,7 @@ def compare_arms(dir_a: str | Path, dir_b: str | Path, rules: dict | None = None
     elif far["high"] < rule["far_follow_gain"]:
         verdict_, reason = "does not work", "the whole interval of the far-shift gain is below the required gain"
     else:
-        verdict_, reason = "unclear", "the far-shift gain is neither established nor excluded"
+        failed = ", ".join(name for name, ok in checks.items() if not ok)
+        verdict_, reason = "unclear", f"neither 'works' nor 'does not work' holds; checks not passed: {failed}"
     out["checks"], out["verdict"], out["reason"] = checks, verdict_, reason
     return out
