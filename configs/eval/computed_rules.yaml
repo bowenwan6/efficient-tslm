@@ -193,7 +193,7 @@ quant_runs:
   loss_tolerance: 0.01
   shift_condition: far
 
-# ---- Pre-check for a rotation bypass. Added on 2026-12-09 (about 07:10 UTC), before the measure
+# ---- Pre-check for a rotation bypass. Added on 2026-12-09 (about 07:25 UTC), before the measure
 # below was ever computed. The bypass adds W·z + c to each time-series token (z: the standardised
 # mean and std of the token's patch), which grows without bound as the level moves; a far shift
 # (two or three ranges, never in training) may give tokens the language model did not learn to
