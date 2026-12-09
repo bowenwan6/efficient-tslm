@@ -211,77 +211,96 @@ def architecture(theme: Theme, out: Path) -> None:
 
 
 def tokens(theme: Theme, out: Path) -> None:
-    b = Board(theme, 4.1, "What the language model reads",
-              "One input is one sequence: a header, then for every channel a text line followed by that channel's "
-              "series tokens,\nthen the question and the answer. Every bar spans the same width; within a bar, "
-              "the parts are drawn to scale.")
-    t = b.t
-    x0, x1, bh = 2.25, 8.55, 0.3
-    colors = {"text": t.neutral, "series": t.accent, "answer": t.accent2}
+    H = 5.95
+    dy = H - 5.45  # section 1 keeps its distance from the title; section 2 gets the extra room
+    b = Board(theme, H, "What the language model reads, and why the length matters",
+              "Llama-3.2-1B reads each input as one sequence of tokens. Every sensor channel adds a short text line "
+              "and its series tokens,\nwhich the encoder makes from every p samples of that channel. Top: one input, "
+              "schematic. Bottom: three inputs, drawn to scale.")
+    t, w = b.t, b.w
 
-    def bar(y, runs, least=0.012):
-        """Segments to scale, except that a text segment is at least `least` inches wide."""
-        n = sum(k for _, k in runs)
-        scale = (x1 - x0) / n
-        thin = sum(least for kind, k in runs if kind == "text" and k * scale < least)
-        rest = sum(k for kind, k in runs if not (kind == "text" and k * scale < least))
-        squeeze = ((x1 - x0) - thin) / (rest * scale)
-        x = x0
-        for kind, k in runs:
-            wd = least if kind == "text" and k * scale < least else k * scale * squeeze
-            b.cell(x, y, wd, bh, colors[kind])
-            x += wd
-        return scale
-
-    def label(y, title, *lines):
-        b.text(0.25, y + bh + 0.02, title, size=9.6, weight="bold", va="top")
-        for i, s in enumerate(lines):
-            b.text(0.25, y + bh - 0.2 - i * 0.165, s, size=8.3, color=t.ink2, va="top")
-
-    # one window: header, 33 x (line, 150 series tokens), question, answer; text lengths are approximate
-    header, line, question, answer = 60, 17.5, 70, 8
-    runs = [("text", header)] + [r for _ in range(33) for r in (("text", line), ("series", 150))]
-    runs += [("text", question), ("answer", answer)]
-    ya = 2.85
-    scale = bar(ya, runs)
-    label(ya, "One engine window", "4 samples per token", "5,666 tokens")
-
-    # magnified start of the window
-    yz, zh = 2.05, 0.38
-    end = x0 + (header + line + 150 + line) * scale
-    b.ax.add_patch(Polygon([(x0, ya), (end, ya), (x1, yz + zh), (x0, yz + zh)], closed=True,
-                           facecolor=t.track, edgecolor="none", zorder=1))
-    b.cell(x0, ya - 0.012, end - x0, 0.012, t.ink2, z=4)
-    parts = [("header", 0.62, "text"), ("Channel 1, mean 0.4123, std 0.0871:", 2.38, "line"),
-             ("150 series tokens (600 steps ÷ 4)", 2.45, "series"), ("Channel 2, …", 0.83, "line")]
-    x = x0
-    for s, wd, kind in parts:
-        if kind == "series":
-            b.rect(x, yz, wd - 0.04, zh, t.tag_fill, t.accent, radius=0.04)
-            b.text(x + (wd - 0.04) / 2, yz + zh / 2, s, size=8.3, ha="center", color=t.tag_ink)
+    # 1 · one input, schematic: header, 33 x (text line, series tokens), question, answer
+    b.text(0.25, 4.36 + dy, "1 · One engine window, as the model reads it", size=9.8, weight="bold")
+    b.text(0.25, 4.17 + dy, "33 channels × 600 samples, p = 4 samples per token. Not to scale.", size=8.3, color=t.ink2)
+    y, h, gap = 3.3 + dy, 0.42, 0.04
+    styles = {"text": (t.track, t.box_edge, t.ink), "series": (t.tag_fill, t.accent, t.tag_ink),
+              "answer": (w.fill, w.edge, w.ink)}
+    blocks = [("header", 0.66, "text", None), ("text line", 0.5, "text", 1), ("150 series tokens", 1.3, "series", 1),
+              ("text line", 0.5, "text", 2), ("150 series tokens", 1.3, "series", 2), ("…", 0.45, None, None),
+              ("text line", 0.5, "text", 33), ("150 series tokens", 1.3, "series", 33),
+              ("question", 0.75, "text", None), ("answer", 0.6, "answer", None)]
+    x, where = 0.25, {}
+    for label, wd, kind, channel in blocks:
+        if kind is None:
+            b.text(x + wd / 2, y + h / 2, label, size=12, ha="center", color=t.ink2)
         else:
-            b.rect(x, yz, wd - 0.04, zh, t.track, t.box_edge, radius=0.04)
-            b.text(x + (wd - 0.04) / 2, yz + zh / 2, s, size=8.0 if kind == "line" else 8.3, ha="center",
-                   color=t.ink, fontfamily=MONO if kind == "line" else None, fit=wd - 0.14)
-        x += wd
+            fill, edge, ink = styles[kind]
+            b.rect(x, y, wd, h, fill, edge, radius=0.04)
+            b.text(x + wd / 2, y + h / 2, label, size=8.3, ha="center", color=ink, fit=wd - 0.1)
+        where.setdefault(channel, []).append((x, x + wd))
+        x += wd + gap
+    for channel, spans in where.items():  # a bracket over each channel's text line and series tokens
+        if channel is None:
+            continue
+        xa, xb = spans[0][0], spans[-1][1]
+        yb = y + h + 0.08
+        b.ax.plot([xa, xa, xb, xb], [yb - 0.04, yb, yb, yb - 0.04], color=t.ink2, lw=PX, zorder=4)
+        b.text((xa + xb) / 2, yb + 0.12, f"channel {channel}", size=8.3, ha="center", color=t.ink2)
+    ga, gb = where[None][1]  # the gap between channel 2 and channel 33
+    b.text((ga + gb) / 2, y + h + 0.2, "channels 3–32", size=8.3, ha="center", color=t.ink2)
 
-    # a whole 10-cycle history: the same layout with 1,500 series tokens per channel
-    yb = 1.3
-    runs = [("text", 60)] + [r for _ in range(33) for r in (("text", 17.5), ("series", 1500))]
-    runs += [("text", 70), ("answer", 8)]
-    bar(yb, runs)
-    label(yb, "10-cycle history", "4 samples per token", "about 50,200 tokens")
+    # what a text line says, and where the series tokens come from
+    lx = sum(where[1][0]) / 2
+    b.arrow([(lx, y - 0.01), (lx, 3.02 + dy)], head=False)
+    b.text(0.25, 2.9 + dy, "Channel 1, mean 0.4123, std 0.0871:", size=7.8, color=t.ink, fontfamily=MONO)
+    sa, sb = where[2][1]
+    rng = np.random.default_rng(3)
+    xs = np.linspace(sa, sb, 150)
+    wave = 2.85 + dy + 0.07 * np.sin(np.linspace(0, 5 * np.pi, 150)) + 0.025 * rng.standard_normal(150)
+    for k in range(1, 20):  # patches, drawn coarser than p = 4
+        px = sa + k * (sb - sa) / 20
+        b.ax.plot([px, px], [2.72 + dy, 2.98 + dy], color=t.grid, lw=PX, zorder=3)
+    b.ax.plot(xs, wave, color=t.ink2, lw=1.1 * PX, zorder=4)
+    b.arrow([((sa + sb) / 2, 3.0 + dy), ((sa + sb) / 2, y - 0.01)], color=t.accent)
+    b.text(sb + 0.12, 2.94 + dy, "600 samples of a channel. The encoder turns", size=8.3, color=t.ink2)
+    b.text(sb + 0.12, 2.76 + dy, "every p = 4 samples into one token: 150 tokens.", size=8.3, color=t.ink2)
+    b.text(0.25, 2.45 + dy, "33 × 150 = 4,950 series tokens, plus 716 text and answer tokens: 5,666 tokens in all.",
+           size=8.6, color=t.ink)
 
-    # computed questions: 60 samples per token and only "Channel k:" before each series
-    yc = 0.55
-    runs = [("text", 40)] + [r for _ in range(33) for r in (("text", 4), ("series", 10))]
-    runs += [("text", 50), ("answer", 6)]
-    bar(yc, runs)
-    label(yc, "Computed questions", "60 samples per token", "about 560 tokens")
-
-    b.legend(x0, 0.2, [(t.accent, None, "series tokens (encoder)"), (t.neutral, None, "text tokens"),
-                       (t.accent2, None, "answer tokens")])
-    b.text(x1, 0.2, "text lengths approximate", size=8.0, ha="right", color=t.ink2)
+    # 2 · three inputs to scale
+    b.text(0.25, 2.53, "2 · Three inputs, drawn to the same scale", size=9.8, weight="bold")
+    b.text(0.25, 2.34, "Attention compares every token with every earlier one, so its work grows with the square "
+                       "of the length.", size=8.3, color=t.ink2)
+    x0, per = 2.35, 4.65 / 52000  # inches per token
+    lx_len, lx_att = 7.42, 8.15
+    b.text((lx_len + lx_att) / 2, 2.12, "vs one window", size=8.3, ha="center", color=t.ink2)
+    b.text(lx_len, 1.96, "length", size=8.3, ha="center", color=t.ink2)
+    b.text(lx_att, 1.96, "attention", size=8.3, ha="center", color=t.ink2)
+    rows = [("One engine window", "p = 4 · 5,666 tokens", 4950, 716, "1×", "1×"),
+            ("10-cycle history", "p = 4 · about 50,200 tokens", 49500, 700, "8.9×", "79×"),
+            ("Computed question", "p = 60 · about 570 tokens", 330, 240, "0.10×", "0.01×")]
+    base, top = 0.55, 1.84
+    for k in range(0, 50001, 10000):
+        gx = x0 + k * per
+        b.ax.plot([gx, gx], [base, top + 0.02], color=t.grid, lw=PX, zorder=1)
+        b.text(gx, base - 0.1, f"{k // 1000}k" if k else "0", size=7.8, ha="center", color=t.ink2)
+    b.text(x0 + 52000 * per, base - 0.1, "tokens", size=7.8, ha="left", color=t.ink2)
+    for i, (name, sub, series, text, length, attention) in enumerate(rows):
+        yc = 1.66 - i * 0.44
+        b.text(0.25, yc + 0.07, name, size=9.2, weight="bold")
+        b.text(0.25, yc - 0.1, sub, size=8.1, color=t.ink2)
+        b.cell(x0, yc - 0.1, series * per, 0.2, t.accent, z=3)
+        b.cell(x0 + series * per, yc - 0.1, max(text * per, 0.008), 0.2, t.neutral, z=3)
+        b.text(lx_len, yc, length, size=9.2, ha="center", weight="bold")
+        b.text(lx_att, yc, attention, size=9.2, ha="center", weight="bold")
+    ox = x0 + 10617 * per
+    b.ax.plot([ox, ox], [base, top + 0.04], color=t.ink, lw=1.1 * PX, ls=(0, (3, 2.4)), zorder=4)
+    mask = dict(boxstyle="square,pad=0.08", facecolor=t.surface, edgecolor="none")  # keeps grid lines off the text
+    b.text(ox + 0.07, 1.72, "released code: out of memory at 10,617 tokens", size=8.1, color=t.ink, bbox=mask)
+    b.text(ox + 0.07, 1.56, "(141 GB H200). With the HPML changes: 10.3 GiB at 50,217.", size=8.1,
+           color=t.ink2, bbox=mask)
+    b.legend(0.25, 0.2, [(t.accent, None, "series tokens (from the encoder)"), (t.neutral, None, "text tokens")])
+    b.text(8.55, 0.2, "attention: (50,200 ÷ 5,666)² ≈ 79", size=8.1, ha="right", color=t.ink2)
     b.save(out)
 
 
