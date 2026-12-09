@@ -367,7 +367,20 @@ long_runs:
   # at 16, "not a question of length up to 16 epochs" if it does not and has converged, otherwise
   # no verdict. At 8 epochs, "not a question of length up to 8 epochs" also needs the check passed.
   # The loss rule uses the runs that enter the verdicts, each seed at the budget it is judged at.
+  # Changed on 2026-12-09 (about 18:40 UTC), after the results of seed 1 were known (released_seed1_e8
+  # does not read, mask drop 0.0993, and has not converged, L5 - L10 0.130) and before any result of
+  # seed 0 was looked at (bypass_seed0_e8 ended at 18:35 UTC, while this change was being written).
+  # Bowen: no 16-epoch re-runs.
+  # No run is trained again, so rerun_epochs and the 16-epoch verdicts above no longer apply. The
+  # convergence check and what it leaves out stay: a seed with a run that neither reads nor has
+  # converged is left out of the fix 1 verdicts, the too-short verdicts and the loss rule, and is
+  # reported with its runs and their checks. Seed 1 is left out, so at most seeds 0 and 2 enter, and
+  # the verdicts that need seeds 0 and 1, or min_seeds (3) seeds, read "too few seeds".
+  # The time goes to the exploration arms deepstack_seed1_e8, deepstack_seed0_e8 and mix_seed1_e8, in
+  # that order, each started only if it can end before the machine is due back. Being left out
+  # concerns a seed's released and bypass pair: an exploration arm is still compared with
+  # bypass_seedS_e8 as above if each of the two runs reads or has converged (bypass_seed1_e8 reads);
+  # otherwise its comparison is reported without a verdict.
   min_seeds: 3
   min_runs_each_side: 2
   converge_delta: 0.02
-  rerun_epochs: 16
