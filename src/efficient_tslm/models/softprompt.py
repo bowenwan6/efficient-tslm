@@ -240,7 +240,105 @@ class EfficientSoftPrompt(OpenTSLMSP):
     def pad_and_apply_batch(self, batch: list[dict]):
         if hasattr(self.projector, "level"):
             self._level_inputs["residual"] = self._residual_stream(batch)
-        return super().pad_and_apply_batch(batch)
+        if not hasattr(self.projector, "deep"):
+            return super().pad_and_apply_batch(batch)
+        self._deep_features = {}
+        out = super().pad_and_apply_batch(batch)
+        # where each sample's series tokens sit in its prompt, and what goes there in deeper layers
+        self._deep_batch = (self.segment_runs(batch, with_answers=False),
+                            [self._deep_features[j] for j in self.deep_encoder_layers])
+        return out
+
+    # ------------------------------------------------------------------ DeepStack
+    def enable_deepstack(self, encoder_layers: tuple[int, ...] = (1, 3, 5)) -> None:
+        """DeepStack for time-series tokens, after Qwen3-VL. The output of each listed encoder
+        layer passes through its own LayerNorm and linear map. The result is added to the hidden
+        states at the series positions after decoder layers 0, 1, 2, ... in turn. The series still
+        enter at the input as before. The linear maps start at zero, so the model starts identical
+        to the one without them. They live in the projector module, trained and saved with it.
+
+        Positions come from ``segment_runs`` (the order ``pad_and_apply_batch`` assembles a
+        prompt): from 0 in right-padded rows (training, the attention checks), after the padding in
+        left-padded ones (generation). Decoding steps after the prompt get nothing. Each batch from
+        ``pad_and_apply_batch`` serves one prompt pass of the decoder."""
+        if hasattr(self.projector, "deep"):
+            return
+        layers = self.encoder.encoder.layers
+        # a level added after the last decoder layer would reach no later position
+        if len(encoder_layers) >= len(self._decoder().layers) or max(encoder_layers) >= len(layers):
+            raise ValueError("every DeepStack level must come before the last decoder layer, from an existing encoder layer")
+        dim, hidden = layers[0].linear1.in_features, self.llm.config.hidden_size
+        with torch.random.fork_rng(devices=[]):   # same initial weights and batches as without it
+            maps = []
+            for _ in encoder_layers:
+                linear = torch.nn.Linear(dim, hidden)
+                torch.nn.init.zeros_(linear.weight)
+                torch.nn.init.zeros_(linear.bias)
+                maps.append(torch.nn.Sequential(torch.nn.LayerNorm(dim), linear))
+            self.projector.deep = torch.nn.ModuleList(maps).to(self.device)
+        self.deep_encoder_layers = tuple(int(j) for j in encoder_layers)
+        self._deep_features, self._deep_batch, self._deep_active = {}, None, None
+        stack = self.encoder.encoder
+
+        # The stack's own loop, keeping the outputs of the chosen layers. A forward hook on an encoder
+        # layer would turn off PyTorch's fused fast path in evaluation and change the numbers.
+        def forward(src, mask=None, src_key_padding_mask=None, is_causal=None):
+            if mask is not None or src_key_padding_mask is not None:
+                raise ValueError("DeepStack expects the encoder without masks, as OpenTSLM calls it")
+            out = src
+            for j, layer in enumerate(stack.layers):
+                out = layer(out, src_mask=None, is_causal=False, src_key_padding_mask=None)
+                if j in self.deep_encoder_layers:
+                    self._deep_features[j] = out
+            return stack.norm(out) if stack.norm is not None else out
+
+        stack.forward = forward
+        decoder = self._decoder()
+        decoder.register_forward_pre_hook(self._place_deepstack, with_kwargs=True)
+        for k in range(len(self.deep_encoder_layers)):
+            decoder.layers[k].register_forward_hook(functools.partial(self._add_deepstack, k))
+
+    def _decoder(self):
+        model = self.llm.get_base_model() if hasattr(self.llm, "get_base_model") else self.llm
+        return model.model
+
+    def _place_deepstack(self, module, args, kwargs):
+        """Before the decoder runs: the rows and positions that get each DeepStack level."""
+        self._deep_active = None
+        embeds, mask = kwargs.get("inputs_embeds"), kwargs.get("attention_mask")
+        if self._deep_batch is None or embeds is None or embeds.shape[1] < 2:
+            return None   # decoding steps after the prompt, or no series batch
+        (runs, features), self._deep_batch = self._deep_batch, None   # one prompt pass per batch
+        if embeds.shape[0] != len(runs):
+            raise ValueError("DeepStack got a different batch than pad_and_apply_batch built")
+        rows, cols = [], []
+        length = embeds.shape[1]
+        for i, row in enumerate(runs):
+            # a prompt starts at 0 (right padding: training rows, checks) unless everything before
+            # its last n positions is padding (left padding: generation, even with prompt positions
+            # hidden from attention)
+            n_prompt, pos = sum(n for _, _, n in row), 0
+            if mask is not None and mask.dim() == 2 and length > n_prompt and not mask[i, : length - n_prompt].any():
+                pos = length - n_prompt
+            for kind, _, n in row:
+                if kind == sparse.SERIES:
+                    cols.append(torch.arange(pos, pos + n))
+                    rows.append(torch.full((n,), i))
+                pos += n
+        rows, cols = torch.cat(rows).to(embeds.device), torch.cat(cols).to(embeds.device)
+        if len(rows) != features[0].shape[0] * features[0].shape[1] or int(cols.max()) >= embeds.shape[1]:
+            raise ValueError("DeepStack positions do not match the series tokens of this batch")
+        values = [deep(f.reshape(-1, f.shape[-1])) for deep, f in zip(self.projector.deep, features)]
+        self._deep_active = (rows, cols, values)
+        return None
+
+    def _add_deepstack(self, k, module, args, out):
+        if self._deep_active is None:
+            return None
+        rows, cols, values = self._deep_active
+        hidden = out[0] if isinstance(out, tuple) else out
+        hidden = hidden.index_put((rows, cols), values[k].to(hidden.dtype), accumulate=True)
+        return (hidden, *out[1:]) if isinstance(out, tuple) else hidden
 
     @torch.no_grad()
     def fit_level_statistics(self, samples: list[dict]) -> None:
@@ -564,7 +662,7 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
     encoder_checkpointing, liger, tiled_mlp_chunk, level_bypass (with condition_residual: a
-    file from scripts/fit_condition_model.py). ``attn: flex_channel`` with
+    file from scripts/fit_condition_model.py), deepstack {encoder_layers}. ``attn: flex_channel`` with
     ``sparse: {mask: channel, block: 128, pad_multiple: 128}`` turns on Technique 4
     (models/sparse.py). ``type: flamingo`` builds the Flamingo model instead
     (models/flamingo.py, its own keys).
@@ -606,6 +704,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
         model.enable_level_bypass(condition)
     if cfg.get("token_norm") is not None:
         model.set_token_norm(float(cfg["token_norm"]))
+    if cfg.get("deepstack"):
+        model.enable_deepstack(tuple(cfg["deepstack"].get("encoder_layers", (1, 3, 5))))
     if cfg.get("sparse"):
         sp = cfg["sparse"]
         model.set_sparse_attention(sp.get("mask", "channel"), block_size=int(sp.get("block", 128)),

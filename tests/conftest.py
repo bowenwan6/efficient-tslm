@@ -30,13 +30,13 @@ def tiny_tokenizer() -> PreTrainedTokenizerFast:
 
 def tiny_model(
     attn: str = "eager", patch_size: int = 4, lora: bool = True, seed: int = 0, device: str = "cpu",
-    hidden: int = 32,
+    hidden: int = 32, layers: int = 2,
 ) -> EfficientSoftPrompt:
     """``hidden`` 64 gives head dim 16, the smallest the compiled FlexAttention kernel takes."""
     torch.manual_seed(seed)
     tok = tiny_tokenizer()
     cfg = LlamaConfig(
-        vocab_size=len(tok), hidden_size=hidden, intermediate_size=2 * hidden, num_hidden_layers=2,
+        vocab_size=len(tok), hidden_size=hidden, intermediate_size=2 * hidden, num_hidden_layers=layers,
         num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=8192,
         tie_word_embeddings=True, pad_token_id=tok.pad_token_id, eos_token_id=tok.eos_token_id,
     )
