@@ -1,0 +1,82 @@
+#!/usr/bin/env python
+"""Score a model on the computed questions: its own series, a swapped series, one channel changed.
+
+    python scripts/evaluate_computed.py --config configs/train/sp_computed_qa.yaml \\
+        --checkpoint runs/<run>/checkpoint.pt [--question-only runs/<control>/computed_eval/metrics.json]
+
+Writes predictions.jsonl and metrics.json (per-type accuracy, how often the answer follows the
+new series, and the verdict by configs/eval/computed_rules.yaml) next to the checkpoint.
+``--attention`` adds the attention checks of eval/attention.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from pathlib import Path
+
+import torch
+
+from efficient_tslm.config import load_config
+from efficient_tslm.data.enginemt import dataset_from_config
+from efficient_tslm.eval.attention import attention_report
+from efficient_tslm.eval.computed import (
+    CONDITIONS,
+    condition_samples,
+    load_rules,
+    run_conditions,
+    summarize,
+    verdict,
+)
+from efficient_tslm.models import build_model
+from efficient_tslm.utils import default_device, env_info, write_json
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--set", nargs="*", default=[])
+    ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
+    ap.add_argument("--limit", type=int, default=None, help="score a random subset of this many test questions")
+    ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--question-only", default=None, help="metrics.json of the question-only control, for rule R1")
+    ap.add_argument("--attention", action="store_true",
+                    help="also run the attention checks (A1, A2, sink, layers) against the model before training")
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+
+    cfg = load_config(args.config, args.set)
+    model = build_model(cfg["model"], default_device())
+    model.load_from_file(args.checkpoint)
+    model.set_gradient_checkpointing(False)
+    model.eval()
+    dataset = dataset_from_config([], cfg["data"])
+    records = run_conditions(model, dataset, args.conditions, args.batch_size, args.limit, log=lambda m: print(m, flush=True))
+    summary = summarize(records)
+    control = json.loads(Path(args.question_only).read_text())["summary"] if args.question_only else None
+    attention = None
+    if args.attention and dataset.use_signal:
+        torch.manual_seed(int(cfg.get("seed", 0)))
+        initial = build_model(cfg["model"], default_device())   # as built, before any training
+        initial.set_gradient_checkpointing(False)
+        initial.eval()
+        indices = list(range(len(dataset)))
+        if args.limit and args.limit < len(indices):
+            indices = sorted(random.Random(0).sample(indices, args.limit))
+        attention = attention_report(model, initial, condition_samples(dataset, indices, "own"), dataset.questions,
+                                     load_rules(), args.batch_size, log=lambda m: print(m, flush=True))
+    result = {"summary": summary, "rules": verdict(summary, control, attention), "attention": attention,
+              "checkpoint": args.checkpoint, "use_signal": dataset.use_signal, "env": env_info()}
+    out = Path(args.out or Path(args.checkpoint).parent / "computed_eval")
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "predictions.jsonl").open("w") as f:
+        for r in records:
+            f.write(json.dumps(r) + "\n")
+    write_json(out / "metrics.json", result)
+    print(json.dumps({"summary": summary, "rules": result["rules"]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

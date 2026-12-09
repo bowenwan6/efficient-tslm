@@ -1,0 +1,27 @@
+{
+ "summary": {
+  "own": {
+   "change": {
+    "questions": 1011,
+    "accuracy": 0.3264,
+    "chance": 0.3333
+   },
+   "highest": {
+    "questions": 978,
+    "accuracy": 0.2393,
+    "chance": 0.25
+   },
+   "level": {
+    "questions": 1071,
+    "accuracy": 0.2474,
+    "chance": 0.25
+   },
+   "pooled": {
+    "questions": 3060,
+    "accuracy": 0.2709,
+    "chance": 0.2775
+   }
+  }
+ },
+ "source": "2026-12-08_mac_computed_qa/step3_question_only (not re-run)"
+}

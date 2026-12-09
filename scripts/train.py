@@ -118,7 +118,8 @@ def main() -> None:
     write_json(run_dir / "config.json", {"config": cfg, "env": env_info()})
 
     model = build_model(cfg["model"], device)
-    pairs = load_train_pairs(data, seed)
+    # task: computed reads its own question file (data/computed.py), not the EngineMT-QA question files
+    pairs = [] if data.get("task") == "computed" else load_train_pairs(data, seed)
     dataset = dataset_from_config(pairs, data, eos_token=model.get_eos_token(), train=True, seed=seed)
     workers = int(tr.get("num_workers", 4))
     loader = DataLoader(
@@ -148,7 +149,7 @@ def main() -> None:
     probe = probe_series(dataset, int(tr.get("probe_samples", 32)))
     optimizer = torch.optim.AdamW(groups)
     scheduler = linear_warmup_decay(optimizer, schedule_steps, float(tr.get("warmup_frac", 0.03)))
-    print(f"{len(pairs)} training pairs, {total_steps} optimizer steps (schedule {schedule_steps}), "
+    print(f"{len(dataset)} training pairs, {total_steps} optimizer steps (schedule {schedule_steps}), "
           f"{sum(p.numel() for p in params):,} trainable parameters")
 
     model.train()

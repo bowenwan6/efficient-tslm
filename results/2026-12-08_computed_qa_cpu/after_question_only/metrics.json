@@ -1,0 +1,65 @@
+{
+ "checkpoint": "best.pt",
+ "run": {
+  "level_bypass": false,
+  "seed": 0,
+  "use_signal": false,
+  "questions": "data/computed/computed_v2.json",
+  "train_questions": 31109,
+  "validation_questions": 480,
+  "parameters": 5579776,
+  "batch_size": 16,
+  "rule": {
+   "min_gain": 0.005,
+   "patience_steps": 2500,
+   "min_steps": 4000,
+   "max_hours": 3.75
+  },
+  "max_hours": 3.75,
+  "steps": 4000,
+  "stopped_because": "training loss has not improved by 0.005 for 2500 steps",
+  "train_minutes": 8.2,
+  "best_validation_loss": 0.6436,
+  "samples_per_s": 130.3
+ },
+ "summary": {
+  "own": {
+   "change": {
+    "questions": 1011,
+    "accuracy": 0.3363,
+    "chance": 0.3333
+   },
+   "highest": {
+    "questions": 978,
+    "accuracy": 0.2393,
+    "chance": 0.25
+   },
+   "level": {
+    "questions": 1071,
+    "accuracy": 0.2474,
+    "chance": 0.25
+   },
+   "pooled": {
+    "questions": 3060,
+    "accuracy": 0.2742,
+    "chance": 0.2775
+   }
+  }
+ },
+ "question_only": null,
+ "verdict": {
+  "main": {
+   "R1_question_only_at_chance": false,
+   "R3_follows_the_series": false,
+   "A1_attends_to_series": false,
+   "A2_answer_needs_series_attention": false,
+   "pass": false
+  },
+  "fix": {
+   "shift_follow_rate": null,
+   "shift_follows": false,
+   "highest_accuracy": 0.2393,
+   "highest_above_chance": false
+  }
+ }
+}

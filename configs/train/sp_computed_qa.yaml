@@ -1,0 +1,15 @@
+# Questions whose answers are computed from the series (data/computed.py): level range, highest of
+# four channels, change within the window. No statistics text and no per-window z-scoring, so the
+# answer can only come from the time-series tokens. Write the question file first:
+#   python scripts/make_computed_questions.py --out data/computed/computed_v1.json
+# Question-only control: add --set data.use_signal=false.
+# With the fix: write the questions with --shift-share 0.5 and add --set model.level_bypass=true.
+inherit: sp_lora_p60_notext.yaml
+name: sp_computed_qa
+model:
+  pos_init_std: 0.02
+data:
+  task: computed
+  questions: data/computed/computed_v1.json
+train:
+  epochs: 2
