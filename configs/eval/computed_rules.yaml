@@ -277,3 +277,48 @@ seed_runs:
   # does not". The threshold sits between the two groups so far. The DeepStack and mixed-window
   # runs are reported against it, without a verdict.
   loss_threshold: 0.42
+
+# ---- Longer training. Added on 2026-12-09 (about 10:05 UTC), after the seed-1 results were read and
+# before any arm of this section was trained. It replaces the run lists of deepstack_runs and
+# seed_runs (none of their arms was trained) and the loss_threshold of seed_runs, which was set on
+# 4-epoch runs. The reading definition of seed_runs (read_threshold) is kept.
+# Why: at its last step (13,896, 4 epochs) bypass seed 1 was still improving: training loss by tenth
+# of training ... 0.55, 0.54, 0.53, 0.50, 0.48. Bypass seed 0, which reads the asked channel, broke
+# away only after about 60% of its steps: ... 0.45, 0.40, 0.31, 0.23, 0.18. So "does not read" after 4
+# epochs may mean "has not read yet", and a comparison at that budget can mislead.
+# Budget: 8 epochs (27,792 optimizer steps; train.epochs=8), everything else as gpu_runs: the
+# learning rate rises over the first 3% of steps and falls linearly to zero at the last step; final
+# checkpoint; the same evaluation. A checkpoint at step 13,896 of an 8-epoch run is not the 4-epoch
+# run (its learning rate is still about half of the peak), so the two budgets are compared only
+# between separate runs.
+# Arms, in this order (sp_computed_qa.yaml and sp_computed_qa_bypass.yaml as in gpu_runs):
+#   bypass_seed1_e8, released_seed1_e8, bypass_seed0_e8, released_seed0_e8,
+#   then bypass_seed2_e8, released_seed2_e8, bypass_seed3_e8, released_seed3_e8,
+#   then deepstack_seed1_e8, deepstack_seed0_e8 (sp_computed_qa_bypass_deepstack.yaml), and
+#   mix_seed1_e8 (sp_computed_qa_bypass_mix.yaml). The exploration arms come last and are the first
+#   to be left out. One arm per GPU; an arm starts only if it can end before the node is due back.
+# Verdicts, all at 8 epochs, by gpu_comparison with A = released_seedS_e8 and B = bypass_seedS_e8:
+#   Fix 1 at 8 epochs:
+#     "works in both seeds" if seeds 0 and 1 both say "works";
+#     "does not help" if neither says "works";
+#     otherwise "depends on the seed".
+#   Further seeds are reported with the count of seeds that say "works".
+#   Too short: a run reads the asked channel if its mask drop is at least read_threshold (as in
+#   seed_runs). Two runs did not read at 4 epochs: bypass seed 1 and released seed 0. For each of
+#   them, "4 epochs were too short to show it" if it reads at 8 epochs, otherwise "not a question of
+#   length up to 8 epochs". For every arm and seed run at both budgets, report accuracy, far shift
+#   followed and mask drop, paired per question, with no verdict.
+#   Loss: "training loss separates the runs that read" if, over the 8-epoch released and bypass
+#   runs, every run that reads ends with a lower training loss (mean of the last 10% of steps) than
+#   every run that does not; otherwise "it does not". The link is partly expected by construction,
+#   since the answers are computed from the series. If it holds, it supports choosing among seeds by
+#   training or validation loss (a known practice, not a new method), never by test accuracy.
+#   Exploration: deepstack_seedS_e8 and mix_seed1_e8 against bypass_seedS_e8 by gpu_comparison.
+#   DeepStack "helps" if both seeds say "works", "does not help" if neither does, otherwise
+#   "unclear".
+# Prediction, not a rule: bypass seed 1 reads at 8 epochs; for released seed 0 I make no call.
+long_runs:
+  epochs: 8
+  steps: 27792
+  comparison_section: gpu_comparison
+  read_threshold: 0.10
