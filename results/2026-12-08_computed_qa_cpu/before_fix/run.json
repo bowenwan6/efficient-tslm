@@ -1,0 +1,21 @@
+{
+ "level_bypass": false,
+ "seed": 0,
+ "use_signal": true,
+ "questions": "data/computed/computed_v1.json",
+ "train_questions": 35388,
+ "validation_questions": 480,
+ "parameters": 5579776,
+ "batch_size": 16,
+ "rule": {
+  "min_gain": 0.005,
+  "patience_steps": 2500,
+  "min_steps": 4000,
+  "max_hours": 3.75
+ },
+ "max_hours": 3.75,
+ "steps": 5950,
+ "stopped_because": "stopped by hand on 2026-12-08 19:24 ET when the plan changed; evaluated checkpoint best.pt is from step 5500",
+ "evaluated_step": 5500,
+ "best_validation_loss": 0.5118
+}

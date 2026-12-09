@@ -1,0 +1,22 @@
+{
+ "level_bypass": false,
+ "seed": 0,
+ "use_signal": false,
+ "questions": "data/computed/computed_v2.json",
+ "train_questions": 31109,
+ "validation_questions": 480,
+ "parameters": 5579776,
+ "batch_size": 16,
+ "rule": {
+  "min_gain": 0.005,
+  "patience_steps": 2500,
+  "min_steps": 4000,
+  "max_hours": 3.75
+ },
+ "max_hours": 3.75,
+ "steps": 4000,
+ "stopped_because": "training loss has not improved by 0.005 for 2500 steps",
+ "train_minutes": 8.2,
+ "best_validation_loss": 0.6436,
+ "samples_per_s": 130.3
+}

@@ -1,0 +1,80 @@
+{"step": 50, "loss": 2.3481, "minutes": 0.1, "samples_per_s": 163.18}
+{"step": 100, "loss": 1.0143, "minutes": 0.2, "samples_per_s": 164.05}
+{"step": 150, "loss": 0.7967, "minutes": 0.2, "samples_per_s": 162.6}
+{"step": 200, "loss": 0.7091, "minutes": 0.3, "samples_per_s": 161.52}
+{"step": 250, "loss": 0.6727, "minutes": 0.4, "samples_per_s": 161.58}
+{"step": 300, "loss": 0.6692, "minutes": 0.5, "samples_per_s": 161.58}
+{"step": 350, "loss": 0.6592, "minutes": 0.6, "samples_per_s": 161.37}
+{"step": 400, "loss": 0.661, "minutes": 0.7, "samples_per_s": 160.99}
+{"step": 450, "loss": 0.6563, "minutes": 0.7, "samples_per_s": 160.9}
+{"step": 500, "loss": 0.654, "minutes": 0.8, "samples_per_s": 160.47, "loss_1000": 0.8841, "validation_loss": 0.6529, "saved": true}
+{"step": 550, "loss": 0.6563, "minutes": 1.0, "samples_per_s": 153.36}
+{"step": 600, "loss": 0.6564, "minutes": 1.1, "samples_per_s": 145.42}
+{"step": 650, "loss": 0.6524, "minutes": 1.2, "samples_per_s": 139.35}
+{"step": 700, "loss": 0.6563, "minutes": 1.4, "samples_per_s": 134.17}
+{"step": 750, "loss": 0.6571, "minutes": 1.5, "samples_per_s": 129.92}
+{"step": 800, "loss": 0.6495, "minutes": 1.7, "samples_per_s": 126.03}
+{"step": 850, "loss": 0.6441, "minutes": 1.8, "samples_per_s": 122.82}
+{"step": 900, "loss": 0.6452, "minutes": 2.0, "samples_per_s": 120.05}
+{"step": 950, "loss": 0.6527, "minutes": 2.1, "samples_per_s": 117.85}
+{"step": 1000, "loss": 0.6536, "minutes": 2.3, "samples_per_s": 115.86, "loss_1000": 0.7682, "validation_loss": 0.6535}
+{"step": 1050, "loss": 0.6486, "minutes": 2.5, "samples_per_s": 112.57}
+{"step": 1100, "loss": 0.6533, "minutes": 2.6, "samples_per_s": 110.84}
+{"step": 1150, "loss": 0.6489, "minutes": 2.8, "samples_per_s": 109.53}
+{"step": 1200, "loss": 0.6529, "minutes": 2.9, "samples_per_s": 109.56}
+{"step": 1250, "loss": 0.6473, "minutes": 3.0, "samples_per_s": 109.8}
+{"step": 1300, "loss": 0.6383, "minutes": 3.2, "samples_per_s": 109.89}
+{"step": 1350, "loss": 0.6543, "minutes": 3.3, "samples_per_s": 110.05}
+{"step": 1400, "loss": 0.6501, "minutes": 3.4, "samples_per_s": 110.22}
+{"step": 1450, "loss": 0.6475, "minutes": 3.5, "samples_per_s": 111.22}
+{"step": 1500, "loss": 0.6527, "minutes": 3.6, "samples_per_s": 112.12, "loss_1000": 0.6509, "validation_loss": 0.6462, "saved": true}
+{"step": 1550, "loss": 0.6514, "minutes": 3.7, "samples_per_s": 112.21}
+{"step": 1600, "loss": 0.6427, "minutes": 3.8, "samples_per_s": 113.11}
+{"step": 1650, "loss": 0.6531, "minutes": 3.9, "samples_per_s": 113.99}
+{"step": 1700, "loss": 0.6509, "minutes": 3.9, "samples_per_s": 114.79}
+{"step": 1750, "loss": 0.6471, "minutes": 4.0, "samples_per_s": 115.55}
+{"step": 1800, "loss": 0.6481, "minutes": 4.1, "samples_per_s": 116.29}
+{"step": 1850, "loss": 0.6523, "minutes": 4.2, "samples_per_s": 117.01}
+{"step": 1900, "loss": 0.6539, "minutes": 4.3, "samples_per_s": 117.67}
+{"step": 1950, "loss": 0.6553, "minutes": 4.4, "samples_per_s": 118.35}
+{"step": 2000, "loss": 0.6525, "minutes": 4.5, "samples_per_s": 119.0, "loss_1000": 0.6501, "validation_loss": 0.648}
+{"step": 2050, "loss": 0.6551, "minutes": 4.6, "samples_per_s": 119.03}
+{"step": 2100, "loss": 0.6496, "minutes": 4.7, "samples_per_s": 119.57}
+{"step": 2150, "loss": 0.6464, "minutes": 4.8, "samples_per_s": 120.15}
+{"step": 2200, "loss": 0.6503, "minutes": 4.9, "samples_per_s": 120.67}
+{"step": 2250, "loss": 0.6414, "minutes": 5.0, "samples_per_s": 121.17}
+{"step": 2300, "loss": 0.647, "minutes": 5.0, "samples_per_s": 121.64}
+{"step": 2350, "loss": 0.6428, "minutes": 5.1, "samples_per_s": 122.13}
+{"step": 2400, "loss": 0.6469, "minutes": 5.2, "samples_per_s": 122.58}
+{"step": 2450, "loss": 0.6461, "minutes": 5.3, "samples_per_s": 122.99}
+{"step": 2500, "loss": 0.6495, "minutes": 5.4, "samples_per_s": 123.42, "loss_1000": 0.6491, "validation_loss": 0.6621}
+{"step": 2550, "loss": 0.6494, "minutes": 5.5, "samples_per_s": 123.36}
+{"step": 2600, "loss": 0.6474, "minutes": 5.6, "samples_per_s": 123.73}
+{"step": 2650, "loss": 0.6523, "minutes": 5.7, "samples_per_s": 124.11}
+{"step": 2700, "loss": 0.6506, "minutes": 5.8, "samples_per_s": 124.5}
+{"step": 2750, "loss": 0.6451, "minutes": 5.9, "samples_per_s": 124.83}
+{"step": 2800, "loss": 0.6448, "minutes": 6.0, "samples_per_s": 125.15}
+{"step": 2850, "loss": 0.6441, "minutes": 6.1, "samples_per_s": 125.49}
+{"step": 2900, "loss": 0.6521, "minutes": 6.1, "samples_per_s": 125.82}
+{"step": 2950, "loss": 0.6436, "minutes": 6.2, "samples_per_s": 126.12}
+{"step": 3000, "loss": 0.6465, "minutes": 6.3, "samples_per_s": 126.42, "loss_1000": 0.6476, "validation_loss": 0.6486}
+{"step": 3050, "loss": 0.6439, "minutes": 6.4, "samples_per_s": 126.3}
+{"step": 3100, "loss": 0.6481, "minutes": 6.5, "samples_per_s": 126.61}
+{"step": 3150, "loss": 0.6509, "minutes": 6.6, "samples_per_s": 126.89}
+{"step": 3200, "loss": 0.6468, "minutes": 6.7, "samples_per_s": 127.18}
+{"step": 3250, "loss": 0.6474, "minutes": 6.8, "samples_per_s": 127.49}
+{"step": 3300, "loss": 0.649, "minutes": 6.9, "samples_per_s": 127.75}
+{"step": 3350, "loss": 0.6469, "minutes": 7.0, "samples_per_s": 128.0}
+{"step": 3400, "loss": 0.7115, "minutes": 7.1, "samples_per_s": 128.26}
+{"step": 3450, "loss": 0.9718, "minutes": 7.2, "samples_per_s": 128.55}
+{"step": 3500, "loss": 0.6422, "minutes": 7.2, "samples_per_s": 128.81, "loss_1000": 0.6667, "validation_loss": 0.6436, "saved": true}
+{"step": 3550, "loss": 0.6431, "minutes": 7.4, "samples_per_s": 128.66}
+{"step": 3600, "loss": 0.642, "minutes": 7.4, "samples_per_s": 128.91}
+{"step": 3650, "loss": 0.6465, "minutes": 7.5, "samples_per_s": 129.15}
+{"step": 3700, "loss": 0.6439, "minutes": 7.6, "samples_per_s": 129.37}
+{"step": 3750, "loss": 0.6479, "minutes": 7.7, "samples_per_s": 129.59}
+{"step": 3800, "loss": 0.6445, "minutes": 7.8, "samples_per_s": 129.82}
+{"step": 3850, "loss": 0.6448, "minutes": 7.9, "samples_per_s": 130.05}
+{"step": 3900, "loss": 0.6429, "minutes": 8.0, "samples_per_s": 130.24}
+{"step": 3950, "loss": 0.6445, "minutes": 8.1, "samples_per_s": 130.44}
+{"step": 4000, "loss": 0.6437, "minutes": 8.2, "samples_per_s": 130.66, "loss_1000": 0.6651, "validation_loss": 0.6478}
