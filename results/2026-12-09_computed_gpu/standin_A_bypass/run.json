@@ -1,0 +1,24 @@
+{
+ "level_bypass": true,
+ "condition": null,
+ "seed": 0,
+ "device": "cuda",
+ "use_signal": true,
+ "questions": "data/computed/computed_v3.json",
+ "train_questions": 26408,
+ "validation_questions": 480,
+ "parameters": 5580544,
+ "batch_size": 16,
+ "rule": {
+  "min_gain": 0.005,
+  "patience_steps": 2500,
+  "min_steps": 4000,
+  "max_hours": 3.75
+ },
+ "max_hours": 3.75,
+ "steps": 6000,
+ "stopped_because": "step limit",
+ "train_minutes": 84.7,
+ "best_validation_loss": 0.5571,
+ "samples_per_s": 18.88
+}
