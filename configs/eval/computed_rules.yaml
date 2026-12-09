@@ -322,3 +322,25 @@ long_runs:
   steps: 27792
   comparison_section: gpu_comparison
   read_threshold: 0.10
+  # Added on 2026-12-09 (about 12:10 UTC), before any arm of long_runs was trained: the second GPU
+  # is free from about 17:50 UTC, so seeds 2 and 3 may both finish.
+  # Four seeds. Over the seeds where both 8-epoch arms finished, if there are at least min_seeds of
+  # them with seeds 0 and 1 included (otherwise "too few seeds", with the counts only):
+  #   Fix 1: "works in most seeds" if at least three quarters of the comparisons released_seedS_e8
+  #     -> bypass_seedS_e8 say "works", "does not help in most seeds" if at most a quarter do,
+  #     otherwise "depends on the seed". The verdict on seeds 0 and 1 above stands as well.
+  #   Reading, the seed_runs verdict on the 8-epoch runs: "the bypass makes reading more likely" if
+  #     bypass reads in at least 2 more seeds than released, "the bypass makes reading less likely"
+  #     if released reads in at least 2 more, otherwise "reading depends on the seed, not on the
+  #     bypass".
+  # Loss: a verdict needs at least min_runs_each_side runs that read and as many that do not;
+  #   otherwise "too few runs on one side". Reported with n runs, k of them reading, and 1/C(n, k),
+  #   the chance that the k reading runs hold the k lowest losses if the order were random.
+  # DeepStack with one seed: its comparison is reported without a verdict.
+  # GPUs: an arm takes GPU index 0 or 1 of the same node (both H200, same driver and software) as the
+  #   queue reaches it, so the two arms of a seed may run on different GPUs. The data order and the
+  #   per-sample draws depend on the seed only (num_workers is fixed at 8 in the config); the GPU
+  #   adds only the run-to-run noise of its kernels, as a repeat on the same GPU would. No verdict
+  #   depends on the GPU; each arm's GPU is in times.log.
+  min_seeds: 4
+  min_runs_each_side: 2
