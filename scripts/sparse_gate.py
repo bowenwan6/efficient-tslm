@@ -50,7 +50,9 @@ def pytest_verdict(text: str) -> dict:
     last = lines[-1] if lines else ""
     counts = {kind: int(n) for n, kind in re.findall(r"(\d+) (passed|failed|errors?|skipped)", last)}
     failed = counts.get("failed", 0) + counts.get("error", 0) + counts.get("errors", 0)
-    g1 = [line.split()[1] for line in lines if line.startswith("PASSED") and "test_g1_" in line]
+    # the three GPU tests of tests/test_sparse.py; the gate's own tests (tests/test_sparse_gate.py) also
+    # have "test_g1_" in their names and do not count
+    g1 = [line.split()[1] for line in lines if line.startswith("PASSED") and "tests/test_sparse.py::test_g1_" in line]
     skipped = [line for line in lines if line.startswith("SKIPPED") and "check G1" in line]
     ok = bool(counts.get("passed")) and not failed and not skipped and len(g1) == G1_TESTS
     return {"pass": ok, "counts": counts, "g1_tests_passed": g1, "gpu_tests_skipped": skipped}

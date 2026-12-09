@@ -101,6 +101,15 @@ def test_g1_needs_all_three_gpu_tests_and_no_failure(tmp_path, text):
     assert rc == 1 and not v["G1"]["pass"] and not v["gate"]["pass"]
 
 
+def test_the_gates_own_g1_named_tests_do_not_count_as_gpu_tests(tmp_path):
+    own = "".join(f"PASSED tests/test_sparse_gate.py::test_g1_needs_all_three_gpu_tests_and_no_failure[text{i}]\n" for i in range(3))
+    rc, v = run_gate(tmp_path, own + PASSING_PYTEST, kernel_rows(6.0), step_rows(4500.0, 2000.0))
+    assert rc == 0 and v["G1"]["pass"] and len(v["G1"]["g1_tests_passed"]) == 3
+    rc, v = run_gate(tmp_path, own + PASSING_PYTEST.replace("PASSED tests/test_sparse.py::test_g1_training_step_on_cuda\n", ""),
+                     kernel_rows(6.0), step_rows(4500.0, 2000.0))
+    assert rc == 1 and not v["G1"]["pass"]
+
+
 def test_missing_inputs_exit_2(tmp_path):
     proc = subprocess.run([sys.executable, str(GATE), "--pytest-log", str(tmp_path / "none.log"),
                            "--kernel-dir", str(tmp_path), "--steps-dir", str(tmp_path)], capture_output=True, text=True)
