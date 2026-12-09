@@ -14,7 +14,9 @@ questions.
 The saved configs differ from the seed-0 configs only in these keys. The seed sets the initial
 weights of the encoder, projector and LoRA, and the order of the batches.
 
-> **4 epochs were too short for these comparisons.** No run here had converged. Trained for 8
+> **4 epochs were too short for these comparisons.** By the convergence check fixed later for the
+> 8-epoch runs (the loss fell by at most 0.02 over the last six tenths of the steps), no run here had
+> converged; the smallest fall is 0.031 (mixed windows). Trained for 8
 > epochs under rules set before those runs ([`../2026-12-09_long_runs/`](../2026-12-09_long_runs/README.md)),
 > the bypass reads the asked channel with both seeds (masking it costs 0.364 and 0.373) and passes
 > the fix checks with both. With seed 1 the released encoder hardly reads it any more (0.099). The
