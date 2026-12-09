@@ -267,3 +267,13 @@ deepstack_runs:
 seed_runs:
   read_threshold: 0.10
   min_seeds: 4
+  # Added on 2026-12-09 (about 08:50 UTC), before any arm of seeds 2-4 was trained.
+  # Training loss as a sign of reading. In the 1B runs so far, the runs that read the asked channel
+  # end training with a lower loss (mean of the last 10% of steps: bypass seed 0 0.180, released
+  # seed 1 0.351, residual seed 0 0.095) than the runs that do not (released seed 0 0.507, bypass
+  # seed 1 0.475, mixed windows 0.607); the question-only model ends at 0.642. Over the six runs of
+  # released and bypass with seeds 2-4: "training loss separates the runs that read" if every run
+  # whose final loss is below loss_threshold reads and every run above it does not; otherwise "it
+  # does not". The threshold sits between the two groups so far. The DeepStack and mixed-window
+  # runs are reported against it, without a verdict.
+  loss_threshold: 0.42
