@@ -514,6 +514,46 @@ but **neither reads the level of the channel it is asked about**: the far-shift 
 (0.183 against the 0.45 it needs), and so does "highest of four". Neither run had converged, and
 the test windows were a random draw of single windows; the results page lists these limits.
 
+### How the computed-question runs differ from released OpenTSLM
+
+These runs use a **modified OpenTSLM-SoftPrompt**. The vendored sources are unchanged; every
+difference is a switch in `EfficientSoftPrompt` or in the data code, and is listed here.
+
+| | Released OpenTSLM (SoftPrompt) | Computed-question runs |
+|---|---|---|
+| Scaling of a series | Each series is z-scored on its own | Values as stored (`normalize: none`; EngineMT-QA is standardised over the dataset) |
+| Text before each series | "..., it has mean 0.1234 and std 0.5678:" (the paper also describes a time scale; the released curriculum prompts carry none) | "Channel 12:" and nothing else (`stats_text: false`): **no mean, no standard deviation, no time scale**. The opening line states the number of channels and time steps |
+| Samples per token | 4 | 60 (Technique 2) |
+| Position embedding at the start | Standard normal | Standard deviation 0.02 (`pos_init_std`); with 1.0 the trained encoder emits a constant |
+| Encoder | Conv1d patch embedding without bias → plus positions → LayerNorm → 6 post-norm transformer layers (8 heads) | The same |
+| Projector | LayerNorm → Linear → GELU | The same, plus the optional level bypass below |
+| Loss and layout | All tokens; answer after the padded prompt | Answer tokens only; answer right after its own prompt (next section) |
+
+The statistics text is removed because a model given it answers from the text and the encoder
+stops passing on its input ("Does the model read the series?" above). But then nothing tells the
+model how large a signal is: the bias-free patch embedding followed by a LayerNorm keeps the
+shape of a patch and drops its scale (a channel times 2 changes its tokens by 3%).
+
+**Level bypass** (`model.level_bypass`, off by default; `models/bypass.py`). Each patch's mean and
+standard deviation, standardised with statistics of training samples, go through one linear layer
+and are added to the patch's token. Where to add them was compared on a freshly initialised
+model with a random linear layer (`scripts/analysis/computed_diagnose.py --placement`):
+
+| Bypass enters | Token change when a channel is doubled | Patch mean read from its token (R²) | Patch std (R²) |
+|---|---:|---:|---:|
+| nowhere | 0.03 | 0.81 | 0.41 |
+| after the patch embedding, before the encoder's LayerNorm | 0.31 | 0.9998 | 0.997 |
+| after that LayerNorm, before the transformer layers | 0.32 | 0.9998 | 0.995 |
+| **after the projector** | 0.56 | 1.0 | 1.0 |
+
+All three carry the numbers. We add them after the projector: the read-out is exactly linear and
+passes no normalisation, the encoder and projector stay the released ones (the two arms differ in
+one module, and a released encoder checkpoint still loads), and because the linear layer starts
+at zero a model with the bypass starts out identical to the model without it. The statistics for
+the standardisation are taken from training samples by `scripts/train.py` and saved in the
+checkpoint. `configs/train/sp_computed_qa.yaml` is the arm with the encoder as released,
+`sp_computed_qa_bypass.yaml` the arm with the bypass; nothing else differs.
+
 ### Two problems in the released training path, fixed here
 
 1. Prompt pieces are tokenized with padding and then cut to their length from the left, which

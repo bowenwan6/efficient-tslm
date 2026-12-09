@@ -7,6 +7,8 @@ model:
   max_patches: 1024
   pos_init_std: null      # std of the encoder's position embedding at the start (null: 1.0 as released)
   token_norm: null        # fixed L2 norm of every time-series token entering the LLM (null: as projected)
+  level_bypass: false     # add a linear map of each patch's mean and std to its token (models/bypass.py)
+  condition_residual: null  # with level_bypass: file from scripts/fit_condition_model.py, adds the residual
   lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
   gradient_checkpointing: false
   loss: answer_only       # same loss as the released code, without full-vocabulary logits
@@ -42,3 +44,4 @@ train:
   save_every: 0
   lora_frozen_steps: 0    # train the encoder and projector alone for this many steps first
   probe_samples: 32       # samples behind the token_change column of train_log.csv (0 = off)
+  save_initial: false     # also write checkpoint_init.pt, the model as training starts

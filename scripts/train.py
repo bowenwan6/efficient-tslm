@@ -121,6 +121,13 @@ def main() -> None:
     # task: computed reads its own question file (data/computed.py), not the EngineMT-QA question files
     pairs = [] if data.get("task") == "computed" else load_train_pairs(data, seed)
     dataset = dataset_from_config(pairs, data, eos_token=model.get_eos_token(), train=True, seed=seed)
+    if getattr(getattr(model, "projector", None), "level", None) is not None:
+        # model.level_bypass: its inputs are standardised with statistics of training samples only
+        picks = random.Random(seed).sample(range(len(dataset)), min(256, len(dataset)))
+        model.fit_level_statistics([dataset[i] for i in picks])
+    if tr.get("save_initial"):
+        # the model as training starts: the "untrained model" of the attention checks (eval/attention.py)
+        model.store_to_file(str(run_dir / "checkpoint_init.pt"))
     workers = int(tr.get("num_workers", 4))
     loader = DataLoader(
         dataset, batch_size=int(tr["batch_size"]), shuffle=True, num_workers=workers,

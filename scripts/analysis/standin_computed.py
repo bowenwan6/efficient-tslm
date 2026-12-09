@@ -5,6 +5,9 @@
     python scripts/analysis/standin_computed.py evaluate --questions Q.json --out RUN [--control RUN0/metrics.json]
     python scripts/analysis/standin_computed.py compare  --out RUN_A --against RUN_B     # B minus A, rules file
 
+``compare`` works on any two evaluation folders with predictions.jsonl, attention_rows.jsonl and
+metrics.json (also those of scripts/evaluate_computed.py); ``--section`` picks the rules.
+
 ``train`` keeps the initial weights (init.pt), the weights with the lowest loss on held-out
 training windows (best.pt) and the last ones. It stops by the rule in
 configs/eval/computed_rules.yaml. ``evaluate`` runs every condition, the attention checks against
@@ -51,7 +54,8 @@ def load_state(model, path: Path) -> None:
 def build(args, bank, run: dict | None = None):
     run = run or {"level_bypass": args.level_bypass, "seed": args.seed, "condition": args.condition}
     condition = ConditionModel.load(run["condition"]) if run.get("condition") else None
-    return build_standin(standin_texts(bank), level_bypass=run["level_bypass"] or condition is not None, condition=condition, seed=run["seed"])
+    return build_standin(standin_texts(bank), level_bypass=run["level_bypass"] or condition is not None, condition=condition,
+                         seed=run["seed"], device=args.device)
 
 
 @torch.no_grad()
@@ -91,7 +95,8 @@ def train(args) -> None:
     params = [p for g in groups for p in g["params"]]
     opt = torch.optim.AdamW(groups, weight_decay=1e-2)
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / args.warmup))
-    run = {"level_bypass": hasattr(model.projector, "level"), "condition": args.condition, "seed": args.seed, "use_signal": not args.no_signal, "questions": str(args.questions),
+    run = {"level_bypass": hasattr(model.projector, "level"), "condition": args.condition, "seed": args.seed, "device": args.device,
+           "use_signal": not args.no_signal, "questions": str(args.questions),
            "train_questions": len(fit), "validation_questions": len(val), "parameters": sum(p.numel() for p in params),
            "batch_size": args.batch_size, "rule": rule, "max_hours": hours}
     (out / "run.json").write_text(json.dumps(run, indent=1) + "\n")
@@ -199,6 +204,8 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int, default=None, help="train for exactly this many steps (no early stop)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--device", default="cpu", help="cpu or cuda; the model and its numbers are the same either way")
+    ap.add_argument("--section", default="residual_experiment", help="compare: the rules section in configs/eval/computed_rules.yaml")
     ap.add_argument("--checkpoint", default="best.pt")
     ap.add_argument("--control", default=None, help="metrics.json of the question-only run, for rule R1")
     ap.add_argument("--limit", type=int, default=None)
@@ -206,7 +213,7 @@ def main() -> None:
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     if args.command == "compare":
-        result = compare_arms(args.out, args.against, condition_channels=CONDITION_CHANNELS)
+        result = compare_arms(args.out, args.against, condition_channels=CONDITION_CHANNELS, section=args.section)
         (Path(args.against) / "comparison_with_A.json").write_text(json.dumps(result, indent=1) + "\n")
         print(json.dumps(result, indent=1))
     else:

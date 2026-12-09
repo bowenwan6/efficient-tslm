@@ -150,11 +150,12 @@ def _paired(b: list[float], a: list[float], samples: int = 10000, seed: int = 0)
             "B_minus_A": round(float(diff.mean()), 4), "low": round(float(low), 4), "high": round(float(high), 4)}
 
 
-def compare_arms(dir_a: str | Path, dir_b: str | Path, rules: dict | None = None, condition_channels: tuple[int, ...] = ()) -> dict:
-    """Arm B against arm A on the same test questions, paired per question, by the
-    ``residual_experiment`` rules. Each directory holds predictions.jsonl, attention_rows.jsonl and
+def compare_arms(dir_a: str | Path, dir_b: str | Path, rules: dict | None = None, condition_channels: tuple[int, ...] = (),
+                 section: str = "residual_experiment") -> dict:
+    """Arm B against arm A on the same test questions, paired per question, by the rules in
+    ``section`` (thresholds as in ``residual_experiment``). Each directory holds predictions.jsonl, attention_rows.jsonl and
     metrics.json from the same evaluation."""
-    rule = (rules or load_rules())["residual_experiment"]
+    rule = (rules or load_rules())[section]
 
     def load(directory):
         directory = Path(directory)

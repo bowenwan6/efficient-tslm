@@ -217,13 +217,17 @@ class EfficientSoftPrompt(OpenTSLMSP):
         if level is None or level.condition is None:
             return None
         rows = []
-        for sample in batch:
-            series = sample["time_series"]
-            if len(series) == 0:
-                continue
-            if not torch.is_tensor(series) or series.dim() != 2:
-                raise ValueError("the condition residual needs every channel of a sample at the same length")
-            rows.append(level.condition.residual(series.to(self.device, torch.float32)))
+        device_type = str(self.device).split(":")[0]
+        # in float32 whatever the compute precision: the residual is a small difference of two
+        # numbers of ordinary size, which bf16 would round away
+        with torch.no_grad(), torch.autocast(device_type=device_type, enabled=False) if device_type == "cuda" else contextlib.nullcontext():
+            for sample in batch:
+                series = sample["time_series"]
+                if len(series) == 0:
+                    continue
+                if not torch.is_tensor(series) or series.dim() != 2:
+                    raise ValueError("the condition residual needs every channel of a sample at the same length")
+                rows.append(level.condition.residual(series.to(self.device, torch.float32)))
         if not rows:
             return None
         longest = max(r.shape[1] for r in rows)
