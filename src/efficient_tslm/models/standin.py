@@ -40,7 +40,7 @@ def standin_texts(bank: dict) -> list[str]:
 
 def build_standin(
     texts: list[str], *, hidden: int = 256, layers: int = 4, heads: int = 4, patch_size: int = 60,
-    pos_init_std: float | None = 0.02, level_bypass: bool = False, attn: str = "sdpa", seed: int = 0,
+    pos_init_std: float | None = 0.02, level_bypass: bool = False, condition=None, attn: str = "sdpa", seed: int = 0,
 ) -> EfficientSoftPrompt:
     torch.manual_seed(seed)
     tok = word_tokenizer(texts)
@@ -56,7 +56,7 @@ def build_standin(
     if pos_init_std is not None:
         model.reinit_position_embedding(pos_init_std)
     if level_bypass:
-        model.enable_level_bypass()
+        model.enable_level_bypass(condition)
     for p in model.llm.parameters():
         p.requires_grad_(True)
     return model

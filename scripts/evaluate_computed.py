@@ -67,6 +67,7 @@ def main() -> None:
             indices = sorted(random.Random(0).sample(indices, args.limit))
         attention = attention_report(model, initial, condition_samples(dataset, indices, "own"), dataset.questions,
                                      load_rules(), args.batch_size, log=lambda m: print(m, flush=True))
+    rows = attention.pop("per_question") if attention else []
     result = {"summary": summary, "rules": verdict(summary, control, attention), "attention": attention,
               "checkpoint": args.checkpoint, "use_signal": dataset.use_signal, "env": env_info()}
     out = Path(args.out or Path(args.checkpoint).parent / "computed_eval")
@@ -74,6 +75,10 @@ def main() -> None:
     with (out / "predictions.jsonl").open("w") as f:
         for r in records:
             f.write(json.dumps(r) + "\n")
+    if rows:
+        with (out / "attention_rows.jsonl").open("w") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
     write_json(out / "metrics.json", result)
     print(json.dumps({"summary": summary, "rules": result["rules"]}, indent=1))
 

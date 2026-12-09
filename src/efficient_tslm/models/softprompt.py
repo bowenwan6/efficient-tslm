@@ -41,6 +41,7 @@ from torch.utils.checkpoint import checkpoint
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from efficient_tslm.models import sparse
+from efficient_tslm.models.bypass import ConditionModel, LevelBypass
 from efficient_tslm.models.tiling import tile_mlp
 
 LOSS_MODES = ("full", "answer_only", "fused")
@@ -176,31 +177,72 @@ class EfficientSoftPrompt(OpenTSLMSP):
             else:
                 self.encoder.pos_embed.zero_()
 
-    def enable_level_bypass(self) -> None:
-        """Give the language model each patch's mean and standard deviation next to its token.
+    def enable_level_bypass(self, condition=None) -> None:
+        """A linear path around the encoder (models/bypass.py), off unless this is called.
 
         The encoder cannot pass on how large a signal is: its patch embedding has no bias and is
         followed by a LayerNorm, so with a small position embedding a series and twice that series
-        give almost the same tokens. This adds a linear map of (patch mean, patch std), computed
-        from the encoder's input, to every projected token. The map lives in the projector module,
-        so it is trained and saved with it."""
+        give almost the same tokens. The bypass adds a linear map of each patch's mean and standard
+        deviation to the projected token, after the projector: the encoder and projector are the
+        released ones, and the numbers reach the language model without passing a normalisation.
+        With ``condition`` (a fitted ``ConditionModel``) each token also gets the mean and standard
+        deviation of its patch's residual against the operating condition.
+
+        The layer starts at zero, lives in the projector module (trained and saved with it) and
+        standardises its inputs with ``fit_level_statistics`` (training data only)."""
         if hasattr(self.projector, "level"):
             return
-        self.projector.level = torch.nn.Linear(2, self.llm.config.hidden_size).to(self.device)
-        seen: dict = {}
+        self.projector.level = LevelBypass(self.llm.config.hidden_size, self.patch_size, condition).to(self.device)
+        self._level_inputs: dict = {}
 
         def remember(module, args):
-            patches = args[0].reshape(args[0].shape[0], -1, self.patch_size)
-            seen["stats"] = torch.stack([patches.mean(-1), patches.std(-1)], dim=-1)
+            self._level_inputs["series"] = args[0]
 
         def add(module, args, out):
-            stats = seen.pop("stats", None)
-            if stats is None or stats.shape[:2] != out.shape[:2]:
+            series = self._level_inputs.pop("series", None)
+            residual = self._level_inputs.pop("residual", None)
+            if series is None or series.shape[0] != out.shape[0]:
                 return out
-            return out + module.level(stats.to(module.level.weight.dtype)).to(out.dtype)
+            if residual is not None and residual.shape != series.shape:
+                residual = None
+            return out + module.level(series, residual).to(out.dtype)
 
         self.encoder.register_forward_pre_hook(remember)
         self.projector.register_forward_hook(add)
+
+    def _residual_stream(self, batch: list[dict]) -> torch.Tensor | None:
+        """Residual of every series of the batch against the operating condition, in the order and
+        padding in which ``pad_and_apply_batch`` hands the series to the encoder."""
+        level = getattr(self.projector, "level", None)
+        if level is None or level.condition is None:
+            return None
+        rows = []
+        for sample in batch:
+            series = sample["time_series"]
+            if len(series) == 0:
+                continue
+            if not torch.is_tensor(series) or series.dim() != 2:
+                raise ValueError("the condition residual needs every channel of a sample at the same length")
+            rows.append(level.condition.residual(series.to(self.device, torch.float32)))
+        if not rows:
+            return None
+        longest = max(r.shape[1] for r in rows)
+        longest += -longest % self.patch_size
+        return torch.cat([torch.nn.functional.pad(r, (0, longest - r.shape[1])) for r in rows])
+
+    def pad_and_apply_batch(self, batch: list[dict]):
+        if hasattr(self.projector, "level"):
+            self._level_inputs["residual"] = self._residual_stream(batch)
+        return super().pad_and_apply_batch(batch)
+
+    @torch.no_grad()
+    def fit_level_statistics(self, samples: list[dict]) -> None:
+        """Set the bypass's standardisation from ``samples`` (training samples only)."""
+        level = self.projector.level
+        series = torch.cat([s["time_series"].to(self.device, torch.float32) for s in samples])
+        series = torch.nn.functional.pad(series, (0, -series.shape[1] % self.patch_size))
+        residual = self._residual_stream(samples)
+        level.set_statistics(level.features(series, residual))
 
     def set_token_norm(self, target: float | None) -> None:
         """Rescale every time-series token to L2 norm ``target`` before it enters the language
@@ -479,7 +521,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
 
     Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
-    encoder_checkpointing, liger, tiled_mlp_chunk, level_bypass. ``attn: flex_channel`` with
+    encoder_checkpointing, liger, tiled_mlp_chunk, level_bypass (with condition_residual: a
+    file from scripts/fit_condition_model.py). ``attn: flex_channel`` with
     ``sparse: {mask: channel, block: 128, pad_multiple: 128}`` turns on Technique 4
     (models/sparse.py). ``type: flamingo`` builds the Flamingo model instead
     (models/flamingo.py, its own keys).
@@ -517,7 +560,8 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     if cfg.get("pos_init_std") is not None:
         model.reinit_position_embedding(float(cfg["pos_init_std"]))
     if cfg.get("level_bypass"):
-        model.enable_level_bypass()
+        condition = ConditionModel.load(cfg["condition_residual"]) if cfg.get("condition_residual") else None
+        model.enable_level_bypass(condition)
     if cfg.get("token_norm") is not None:
         model.set_token_norm(float(cfg["token_norm"]))
     if cfg.get("sparse"):

@@ -79,3 +79,28 @@ training:
   patience_steps: 2500
   min_steps: 4000
   max_hours: 3.75
+
+# ---- Operating-condition residual tokens: a two-arm comparison on the CPU stand-in.
+# Added on 2026-12-08, before either arm was trained.
+#   A: level bypass (patch mean and std through a linear layer, standardised on training data).
+#   B: A plus the mean and std of each patch's residual against the operating-condition model
+#      (models/bypass.py, fitted on the training engines only).
+# Everything else is the same: questions (split by engine block, half of the level and highest
+# training questions shifted into a neighbouring range), seed, number of steps, evaluation.
+# No bias is added to any attention score in either arm.
+# All comparisons are B minus A, paired per test question, bootstrap 95% interval.
+residual_experiment:
+  steps: 6000                  # per arm; the checkpoint with the lowest validation loss is evaluated
+  shift_condition: far         # level shifts of two or three ranges, never made in training
+  far_follow_gain: 0.10        # (1) far-shift follow rate: gain at least this and lower end > 0
+  asked_mask_drop_gain: 0.05   # (2) accuracy lost when only the asked channels' series tokens are
+                               #     masked, three types pooled: gain at least this and lower end > 0
+                               # (3) share of the series attention on the asked channels: lower end > 0
+  accuracy_guard: 0.03         # (4) pooled accuracy of B at most this below A; per type reported
+  learned_margin: 0.10         # an arm has learned something if its level accuracy is this above chance
+  # Verdict:
+  #   works          (1) and ((2) or (3)) and (4)
+  #   does not work  the whole interval of the far-shift gain lies below far_follow_gain
+  #   unclear        anything else, and always when neither arm has learned the level questions
+  # The far-shift gain is also reported for the asked channels that are not themselves
+  # operating-condition channels (shifting a condition channel moves every residual).

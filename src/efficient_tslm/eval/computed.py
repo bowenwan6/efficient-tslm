@@ -14,10 +14,12 @@ The thresholds are in configs/eval/computed_rules.yaml.
 
 from __future__ import annotations
 
+import json
 import random
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 import torch
 import yaml
 
@@ -76,6 +78,7 @@ def run_conditions(model, dataset: ComputedQADataset, conditions=CONDITIONS, bat
                 letters = parse_options(pred)
                 records.append({
                     "index": i, "window": dataset.questions[i]["window"], "type": s["type"], "condition": condition,
+                    "asked_channel": dataset.questions[i]["channels"][0] if s["type"] != "highest" else None,
                     "own_reference": dataset.questions[i]["answer"], "reference": s["reference"],
                     "prediction": "".join(sorted(letters)), "raw": pred.strip()[:24],
                 })
@@ -135,4 +138,74 @@ def verdict(summary: dict, question_only: dict | None = None, attention: dict | 
     highest = summary.get("own", {}).get("highest", {})
     out["fix"]["highest_accuracy"] = highest.get("accuracy")
     out["fix"]["highest_above_chance"] = bool(highest and highest["accuracy"] >= fix["highest_accuracy"])
+    return out
+
+
+def _paired(b: list[float], a: list[float], samples: int = 10000, seed: int = 0) -> dict:
+    diff = np.asarray(b, dtype=float) - np.asarray(a, dtype=float)
+    rng = np.random.default_rng(seed)
+    means = diff[rng.integers(0, len(diff), size=(samples, len(diff)))].mean(1)
+    low, high = np.quantile(means, [0.025, 0.975])
+    return {"questions": len(diff), "A": round(float(np.mean(a)), 4), "B": round(float(np.mean(b)), 4),
+            "B_minus_A": round(float(diff.mean()), 4), "low": round(float(low), 4), "high": round(float(high), 4)}
+
+
+def compare_arms(dir_a: str | Path, dir_b: str | Path, rules: dict | None = None, condition_channels: tuple[int, ...] = ()) -> dict:
+    """Arm B against arm A on the same test questions, paired per question, by the
+    ``residual_experiment`` rules. Each directory holds predictions.jsonl, attention_rows.jsonl and
+    metrics.json from the same evaluation."""
+    rule = (rules or load_rules())["residual_experiment"]
+
+    def load(directory):
+        directory = Path(directory)
+        records = [json.loads(line) for line in (directory / "predictions.jsonl").open()]
+        rows = {r["index"]: r for r in map(json.loads, (directory / "attention_rows.jsonl").open())}
+        return records, rows, json.loads((directory / "metrics.json").read_text())
+
+    (rec_a, rows_a, met_a), (rec_b, rows_b, met_b) = load(dir_a), load(dir_b)
+
+    def follows(records, condition):
+        return {r["index"]: float(r["prediction"] == r["reference"]) for r in records
+                if r["condition"] == condition and r["reference"] != r["own_reference"]}
+
+    out: dict = {}
+    far_a, far_b = follows(rec_a, rule["shift_condition"]), follows(rec_b, rule["shift_condition"])
+    common = sorted(set(far_a) & set(far_b))
+    out["far_shift_follow"] = _paired([far_b[i] for i in common], [far_a[i] for i in common])
+    asked = {r["index"]: r.get("asked_channel") for r in rec_a if r["condition"] == rule["shift_condition"]}
+    if condition_channels:
+        own = [i for i in common if asked.get(i) is not None and asked[i] not in condition_channels]
+        if own:
+            out["far_shift_follow_not_a_condition_channel"] = _paired([far_b[i] for i in own], [far_a[i] for i in own])
+    shared = sorted(set(rows_a) & set(rows_b))
+
+    def drop(rows, i):
+        return float(rows[i]["correct"]) - float(rows[i]["correct_asked_series_masked"])
+
+    out["asked_mask_drop"] = _paired([drop(rows_b, i) for i in shared], [drop(rows_a, i) for i in shared])
+    out["asked_mask_drop_by_type"] = {
+        kind: _paired([drop(rows_b, i) for i in shared if rows_a[i]["type"] == kind], [drop(rows_a, i) for i in shared if rows_a[i]["type"] == kind])
+        for kind in sorted({r["type"] for r in rows_a.values()})}
+    out["asked_share"] = _paired([rows_b[i]["asked_share"] for i in shared], [rows_a[i]["asked_share"] for i in shared])
+    out["accuracy"] = {kind: {"A": met_a["summary"]["own"][kind]["accuracy"], "B": met_b["summary"]["own"][kind]["accuracy"],
+                              "chance": met_a["summary"]["own"][kind]["chance"]} for kind in met_a["summary"]["own"]}
+
+    far, mask, share, acc = out["far_shift_follow"], out["asked_mask_drop"], out["asked_share"], out["accuracy"]
+    checks = {
+        "far_shift_gain": far["B_minus_A"] >= rule["far_follow_gain"] and far["low"] > 0,
+        "asked_mask_drop_gain": mask["B_minus_A"] >= rule["asked_mask_drop_gain"] and mask["low"] > 0,
+        "asked_share_gain": share["low"] > 0,
+        "accuracy_kept": acc["pooled"]["B"] >= acc["pooled"]["A"] - rule["accuracy_guard"],
+    }
+    learned = max(acc["level"]["A"], acc["level"]["B"]) >= acc["level"]["chance"] + rule["learned_margin"]
+    if not learned:
+        verdict_ = "unclear"
+        reason = "neither arm is clearly above chance on the level questions"
+    elif checks["far_shift_gain"] and (checks["asked_mask_drop_gain"] or checks["asked_share_gain"]) and checks["accuracy_kept"]:
+        verdict_, reason = "works", "the far-shift gain and at least one of the two reliance read-outs pass, accuracy is kept"
+    elif far["high"] < rule["far_follow_gain"]:
+        verdict_, reason = "does not work", "the whole interval of the far-shift gain is below the required gain"
+    else:
+        verdict_, reason = "unclear", "the far-shift gain is neither established nor excluded"
+    out["checks"], out["verdict"], out["reason"] = checks, verdict_, reason
     return out
