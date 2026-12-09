@@ -53,7 +53,11 @@ Paired per question, bypass minus released (`llama_fix1_comparison.json`), 95% b
 | ... level / highest / change | +0.310 / +0.509 / +0.028 | |
 | Attention on the asked channel | +0.013 | [+0.011, +0.015] |
 
-**Verdict by `gpu_comparison`: works.**
+**Verdict by `gpu_comparison`: works.** At 4 epochs a second seed did not replicate this
+([`../2026-12-09_replicate_mix/`](../2026-12-09_replicate_mix/README.md)). At 8 epochs the bypass
+reads the asked channel with both seeds and the comparison says "works" with both. By the rules
+set before those runs, only seed 0 counts
+([`../2026-12-09_long_runs/`](../2026-12-09_long_runs/README.md)).
 
 Where the far shift goes wrong. The bypass model moves its answer toward the new range in every
 case but one, and stops one range short in 53% of them:
