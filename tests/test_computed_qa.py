@@ -341,6 +341,62 @@ def test_arms_are_compared_per_question(tmp_path):
     assert nothing_learned["verdict"] == "unclear"
 
 
+def test_quantized_evaluation_is_judged_by_its_loss_against_the_same_model(tmp_path):
+    import json
+
+    from efficient_tslm.eval.computed import compare_quantized, load_rules
+
+    def write(name, wrong_own, far_follow):
+        d = tmp_path / name
+        d.mkdir()
+        with (d / "predictions.jsonl").open("w") as f:
+            for i in range(1000):
+                kind = ("level", "highest", "change")[i % 3]
+                f.write(json.dumps({"index": i, "condition": "own", "type": kind, "own_reference": "b", "reference": "b",
+                                    "prediction": "a" if i < wrong_own else "b"}) + "\n")
+            for i in range(0, 1000, 3):
+                f.write(json.dumps({"index": i, "condition": "far", "type": "level", "own_reference": "b", "reference": "d",
+                                    "prediction": "d" if i % 100 < far_follow * 100 else "b"}) + "\n")
+        return d
+
+    rules = load_rules()
+    ref = write("ref", 100, 0.5)
+    same = compare_quantized(ref, write("same", 100, 0.5), rules)
+    assert same["verdict"] == "no loss" and same["loss"]["point"] == 0 and same["answers_changed"] == 0
+    lost = compare_quantized(ref, write("lost", 250, 0.2), rules)
+    assert lost["verdict"] == "loss" and lost["loss"]["point"] == pytest.approx(0.15)
+    assert lost["answers_changed"] == pytest.approx(0.15) and lost["far_shift_follow"]["B_minus_A"] < 0
+    assert set(lost["accuracy_by_type"]) == {"level", "highest", "change"}
+    small = compare_quantized(ref, write("small", 110, 0.5), rules)
+    assert small["verdict"] == "unclear" and small["loss"]["low"] <= rules["quant_runs"]["loss_tolerance"] < small["loss"]["high"]
+
+
+def test_bypass_norms_split_each_token_into_the_bypass_and_the_projector_part(setup):
+    from efficient_tslm.eval.computed import bypass_token_norms
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:20], bank, path)
+    model = _standin(bank, level_bypass=True)
+    model.fit_level_statistics([ds[i] for i in range(8)])
+    i = next(k for k, q in enumerate(ds.questions) if q["type"] == "level")
+    channel, series = ds.questions[i]["channels"][0], ds.sample(i)["time_series"]
+    zero = bypass_token_norms(model, series, channel)
+    assert zero["bypass"].abs().max() == 0 and (zero["token"] > 0).all()    # the bypass starts at zero
+    torch.nn.init.normal_(model.projector.level.linear.weight, std=0.5)
+    torch.nn.init.normal_(model.projector.level.linear.bias, std=0.5)
+    once = bypass_token_norms(model, series, channel)
+    assert torch.allclose(once["token"], zero["token"], atol=1e-5)         # the projector part is unchanged
+    with torch.no_grad():
+        model.projector.level.linear.weight.mul_(2)
+        model.projector.level.linear.bias.mul_(2)
+    twice = bypass_token_norms(model, series, channel, once["real"])
+    assert torch.allclose(twice["bypass"], 2 * once["bypass"], rtol=1e-4)
+    assert torch.allclose(twice["ratio"], twice["bypass"] / twice["token"])
+    padded = series.clone()
+    padded[:, -2 * model.patch_size:] = 0                                    # two patches of padding
+    assert len(bypass_token_norms(model, padded, channel)["ratio"]) == len(once["ratio"]) - 2
+
+
 def test_series_mask_cuts_every_path_from_the_series_to_the_answer(setup, standin):
     from efficient_tslm.eval import attention as att
 
@@ -484,3 +540,46 @@ def test_bypass_leaves_initial_weights_and_batch_order_alone(setup, make_model, 
         draws.append((torch.cat([p.detach().flatten() for p in model.encoder.parameters()]), torch.rand(4)))
     for weights, after in draws[1:]:
         assert torch.equal(weights, draws[0][0]) and torch.equal(after, draws[0][1])
+
+
+def test_mixed_windows_change_only_the_channels_not_asked_about(setup):
+    path, _, bank, questions = setup
+    plain = computed.ComputedQADataset(questions, bank, path)
+    mixed = computed.ComputedQADataset(questions, bank, path, mix_others_share=0.5, seed=3)
+    again = computed.ComputedQADataset(questions, bank, path, mix_others_share=0.5, seed=3)
+    picks = range(0, len(questions), max(1, len(questions) // 80))
+    used = 0
+    for idx in picks:
+        q, other = questions[idx], mixed.mix_window(idx)
+        assert other == again.mix_window(idx)  # depends on (seed, idx) only
+        a, b = plain[idx], mixed[idx]
+        assert b["answer"] == a["answer"] and b["reference"] == q["answer"]
+        asked = q["channels"]
+        assert torch.equal(b["time_series"][asked], a["time_series"][asked])
+        if other is None:
+            assert torch.equal(b["time_series"], a["time_series"])
+            continue
+        used += 1
+        assert other != q["window"]
+        rest = [c for c in range(CHANNELS) if c not in asked]
+        source = torch.as_tensor(mixed.reader.read((other,)).T.copy(), dtype=torch.float32)
+        assert torch.equal(b["time_series"][rest], source[rest])
+        shown = b["time_series"].T.numpy().astype(np.float64)
+        assert computed.answer(q, computed.window_features(shown), bank) == q["answer"]
+    assert 0.3 < used / len(picks) < 0.7
+
+
+def test_mixed_windows_reach_training_samples_only(setup, tmp_path):
+    import json
+
+    from efficient_tslm.data.enginemt import dataset_from_config
+
+    path, _, bank, questions = setup
+    qfile = tmp_path / "questions.json"
+    qfile.write_text(json.dumps({"train": questions[:40], "test": questions[40:80], "bank": bank}))
+    data = {"task": "computed", "questions": str(qfile), "root": str(path.parent), "mix_others_share": 0.5}
+    train = dataset_from_config([], data, train=True, seed=1)
+    test = dataset_from_config([], data, train=False, seed=1)
+    assert train.mix_others_share == 0.5 and test.mix_others_share == 0.0
+    assert all(test.mix_window(i) is None for i in range(len(test)))
+    assert any(train.mix_window(i) is not None for i in range(len(train)))

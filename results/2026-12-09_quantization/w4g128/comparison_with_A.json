@@ -1,0 +1,52 @@
+{
+ "accuracy": {
+  "questions": 3362,
+  "A": 0.8766,
+  "B": 0.8656,
+  "B_minus_A": -0.011,
+  "low": -0.0184,
+  "high": -0.0036
+ },
+ "accuracy_by_type": {
+  "change": {
+   "questions": 1172,
+   "A": 0.8558,
+   "B": 0.8515,
+   "B_minus_A": -0.0043,
+   "low": -0.0137,
+   "high": 0.0051
+  },
+  "highest": {
+   "questions": 988,
+   "A": 0.9089,
+   "B": 0.8937,
+   "B_minus_A": -0.0152,
+   "low": -0.0314,
+   "high": 0.001
+  },
+  "level": {
+   "questions": 1202,
+   "A": 0.8702,
+   "B": 0.8561,
+   "B_minus_A": -0.0141,
+   "low": -0.0275,
+   "high": -0.0008
+  }
+ },
+ "answers_changed": 0.0503,
+ "far_shift_follow": {
+  "questions": 1202,
+  "A": 0.4684,
+  "B": 0.4318,
+  "B_minus_A": -0.0366,
+  "low": -0.0524,
+  "high": -0.0216
+ },
+ "loss": {
+  "point": 0.011,
+  "low": 0.0036,
+  "high": 0.0184
+ },
+ "verdict": "unclear",
+ "reason": "the interval of the loss contains 0.01"
+}

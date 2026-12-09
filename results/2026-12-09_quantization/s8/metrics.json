@@ -1,0 +1,84 @@
+{
+  "attention": null,
+  "checkpoint": "runs/gpu/bypass/20261209-014926_sp_computed_qa_bypass/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.18.0",
+    "python": "3.12.3",
+    "time_utc": "2026-12-09T06:39:59+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.3"
+  },
+  "quantization": {
+    "tokens": {
+      "bits": 8,
+      "mode": "shared",
+      "series_range": [
+        -0.8919859528541565,
+        3.2839913368225098
+      ],
+      "text_range": [
+        -0.8919859528541565,
+        3.2839913368225098
+      ]
+    }
+  },
+  "rules": {
+    "fix": {
+      "highest_above_chance": true,
+      "highest_accuracy": 0.9049,
+      "shift_follow_rate": 0.4326,
+      "shift_follows": false
+    },
+    "main": {
+      "A1_attends_to_series": false,
+      "A2_answer_needs_series_attention": false,
+      "R1_question_only_at_chance": false,
+      "R3_follows_the_series": false,
+      "pass": false
+    }
+  },
+  "summary": {
+    "far": {
+      "level": {
+        "answer_changed": 1202,
+        "follows_new_series": 0.4326,
+        "keeps_original_answer": 0.0017,
+        "questions": 1202
+      },
+      "pooled": {
+        "answer_changed": 1202,
+        "follows_new_series": 0.4326,
+        "keeps_original_answer": 0.0017,
+        "questions": 1202
+      }
+    },
+    "own": {
+      "change": {
+        "accuracy": 0.8532,
+        "chance": 0.3333,
+        "questions": 1172
+      },
+      "highest": {
+        "accuracy": 0.9049,
+        "chance": 0.25,
+        "questions": 988
+      },
+      "level": {
+        "accuracy": 0.8561,
+        "chance": 0.25,
+        "questions": 1202
+      },
+      "pooled": {
+        "accuracy": 0.8694,
+        "chance": 0.2791,
+        "questions": 3362
+      }
+    }
+  },
+  "use_signal": true
+}
