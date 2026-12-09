@@ -81,6 +81,13 @@ def block_columns(kinds: torch.Tensor, channels: torch.Tensor, asked: list[int],
     raise ValueError(mask)
 
 
+def _like(mask: torch.Tensor, embeds: torch.Tensor) -> torch.Tensor:
+    """The mask on the device and in the dtype of the embeddings; the blocked value is the most
+    negative number of that dtype (a float32 minimum is -inf in bf16)."""
+    blocked = mask < 0
+    return torch.zeros(mask.shape, dtype=embeds.dtype, device=embeds.device).masked_fill(blocked.to(embeds.device), torch.finfo(embeds.dtype).min)
+
+
 @contextlib.contextmanager
 def _layer_masks(backbone, masks: dict[int, torch.Tensor]):
     """Give the decoder layers in ``masks`` their own attention mask for the duration."""
@@ -106,14 +113,16 @@ def _forward(model, embeds, lengths, base_mask, layer_masks=None, attentions: bo
     if attentions:
         base.config._attn_implementation = "eager"   # the only one that returns the weights
     try:
-        with model._compute_context(), _layer_masks(backbone, layer_masks or {}):
-            out = backbone(inputs_embeds=embeds, attention_mask=base_mask.to(embeds.dtype), output_attentions=attentions,
+        layer_masks = {i: _like(m, embeds) for i, m in (layer_masks or {}).items()}
+        with model._compute_context(), _layer_masks(backbone, layer_masks):
+            out = backbone(inputs_embeds=embeds, attention_mask=_like(base_mask, embeds), output_attentions=attentions,
                            use_cache=False, return_dict=True)
-            last = out.last_hidden_state[torch.arange(len(lengths)), torch.tensor(lengths) - 1]
+            rows = torch.arange(len(lengths), device=embeds.device)
+            last = out.last_hidden_state[rows, torch.tensor(lengths, device=embeds.device) - 1]
             logits = head(last).float()
     finally:
         base.config._attn_implementation = implementation
-    return logits, (out.attentions if attentions else None)
+    return logits.cpu(), (out.attentions if attentions else None)
 
 
 def _letters(model, logits: torch.Tensor) -> list[str]:
@@ -172,7 +181,7 @@ def attention_shares(model, jobs: list[tuple[int, dict]], questions: list[dict],
         embeds, lengths, kinds = _prompts(model, [s for _, s in chunk])
         _, attn = _forward(model, embeds, lengths, additive_mask(lengths, embeds.shape[1]), attentions=True)
         for b, ((i, s), n, (k, ch)) in enumerate(zip(chunk, lengths, kinds)):
-            a = torch.stack([layer[b, :, n - 1, :n] for layer in attn]).float()     # [layers, heads, n]
+            a = torch.stack([layer[b, :, n - 1, :n] for layer in attn]).float().cpu()   # [layers, heads, n]
             series = k == SERIES
             on_series = a[:, :, series]                                              # [layers, heads, series tokens]
             share = on_series.sum(-1)
@@ -217,11 +226,13 @@ def same_window_distance(shares: dict) -> dict:
 def attention_report(model, initial_model, jobs: list[tuple[int, dict]], questions: list[dict], rules: dict,
                      batch_size: int = 16, log=print) -> dict:
     """A1, A2, the sink checks and the layer-by-layer mask for ``model``; ``initial_model`` is the
-    same model before training."""
+    same model before training, or its ``attention_shares`` on the same jobs (so that the two
+    models need not be in memory together)."""
     main, rep = rules["main"], rules["report"]
     out: dict = {}
 
-    trained, initial = attention_shares(model, jobs, questions), attention_shares(initial_model, jobs, questions)
+    initial = initial_model if isinstance(initial_model, dict) else attention_shares(initial_model, jobs, questions)
+    trained = attention_shares(model, jobs, questions)
     a1 = {key: paired_bootstrap([r[key] for r in trained["per_question"]], [r[key] for r in initial["per_question"]],
                                 main["A1_bootstrap_samples"], main["A1_interval"]) for key in ("plain", "no_first", "no_top")}
     a1["pass"] = all(v["low"] > 0 for v in a1.values())
@@ -248,8 +259,13 @@ def attention_report(model, initial_model, jobs: list[tuple[int, dict]], questio
     out["sink"] = sink
     log(f"sink {sink}")
 
+    kept: dict = {}
+
     def run(mask, layers=None, seed=0):
-        return accuracy(masked_predictions(model, jobs, questions, mask, layers, main["A2_control_share"], seed, batch_size))
+        records = masked_predictions(model, jobs, questions, mask, layers, main["A2_control_share"], seed, batch_size)
+        if layers is None and seed == 0:
+            kept[mask] = {r["index"]: r["prediction"] == r["reference"] for r in records}
+        return accuracy(records)
 
     def mean_of_draws(mask):
         runs = [run(mask, seed=d) for d in range(main["A2_control_draws"])]
@@ -280,4 +296,7 @@ def attention_report(model, initial_model, jobs: list[tuple[int, dict]], questio
         }
         log(f"layers {segment[0]}-{segment[-1]}: {layers[f'{segment[0]}-{segment[-1]}']}")
     out["layers"] = {"unmasked": base, "masked_in_all": cut, "segments": layers}
+    out["per_question"] = [{"index": r["index"], "type": r["type"], "asked_share": round(r["asked_share"], 5),
+                            "correct": kept["none"][r["index"]], "correct_asked_series_masked": kept["asked_series"][r["index"]]}
+                           for r in trained["per_question"]]
     return out

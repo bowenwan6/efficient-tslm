@@ -40,7 +40,8 @@ def standin_texts(bank: dict) -> list[str]:
 
 def build_standin(
     texts: list[str], *, hidden: int = 256, layers: int = 4, heads: int = 4, patch_size: int = 60,
-    pos_init_std: float | None = 0.02, level_bypass: bool = False, attn: str = "sdpa", seed: int = 0,
+    pos_init_std: float | None = 0.02, level_bypass: bool = False, condition=None, attn: str = "sdpa", seed: int = 0,
+    device: str = "cpu",
 ) -> EfficientSoftPrompt:
     torch.manual_seed(seed)
     tok = word_tokenizer(texts)
@@ -49,14 +50,14 @@ def build_standin(
         num_attention_heads=heads, num_key_value_heads=heads, max_position_embeddings=4096,
         tie_word_embeddings=True, pad_token_id=tok.pad_token_id, eos_token_id=tok.eos_token_id,
     )
-    llm = LlamaForCausalLM._from_config(cfg, attn_implementation=attn).float()
-    model = EfficientSoftPrompt(None, "cpu", attn_implementation=attn, patch_size=patch_size, max_patches=1024, llm=llm, tokenizer=tok)
+    llm = LlamaForCausalLM._from_config(cfg, attn_implementation=attn).float().to(device)
+    model = EfficientSoftPrompt(None, device, attn_implementation=attn, patch_size=patch_size, max_patches=1024, llm=llm, tokenizer=tok)
     model.set_loss_mode("answer_only")
     model.set_layout("packed")
     if pos_init_std is not None:
         model.reinit_position_embedding(pos_init_std)
     if level_bypass:
-        model.enable_level_bypass()
+        model.enable_level_bypass(condition)
     for p in model.llm.parameters():
         p.requires_grad_(True)
     return model

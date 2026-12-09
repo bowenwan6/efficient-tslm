@@ -1,0 +1,7 @@
+# sp_computed_qa.yaml with the level bypass: each patch's mean and standard deviation, standardised
+# on training samples, through a linear layer that starts at zero, added to the projected token.
+# The only difference from sp_computed_qa.yaml.
+inherit: sp_computed_qa.yaml
+name: sp_computed_qa_bypass
+model:
+  level_bypass: true

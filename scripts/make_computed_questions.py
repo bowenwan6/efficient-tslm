@@ -23,10 +23,14 @@ import numpy as np
 from efficient_tslm.data.computed import (
     CHANCE,
     TYPES,
+    UNIT_FLAG_CHANNEL,
     add_shifts,
     build_bank,
+    engine_blocks,
+    is_padded,
     make_questions,
     question_only_features,
+    split_blocks,
     window_features,
 )
 from efficient_tslm.data.enginemt import NUM_CHANNELS, WindowReader, read_split_pairs
@@ -81,6 +85,10 @@ def main() -> None:
     ap.add_argument("--split", default="data/splits/clean_v1.json")
     ap.add_argument("--out", type=Path, default=Path("data/computed/computed_v1.json"))
     ap.add_argument("--train-per-window", type=int, nargs=3, default=[3, 3, 2], metavar=("LEVEL", "HIGHEST", "CHANGE"))
+    ap.add_argument("--split-by", choices=("clean_split", "engine_blocks"), default="clean_split",
+                    help="clean_split: the sides of --split (single windows fall on either side at random); "
+                         "engine_blocks: whole runs of rows from the same engines go to one side")
+    ap.add_argument("--test-frac", type=float, default=0.2)
     ap.add_argument("--shift-share", type=float, default=0.0,
                     help="share of the level and highest training questions that get one channel shifted")
     ap.add_argument("--seed", type=int, default=0)
@@ -89,10 +97,24 @@ def main() -> None:
 
     split = json.loads(Path(args.split).read_text())
     reader = WindowReader(Path(args.root) / "time_series_data.h5")
-    features = {}
-    for side in ("train", "test"):
-        ids = sorted({p.ids[0] for p in read_split_pairs(args.root, split, side) if len(p.ids) == 1})
-        features[side] = {i: window_features(reader.read((i,))) for i in ids}
+    sides = {side: sorted({p.ids[0] for p in read_split_pairs(args.root, split, side) if len(p.ids) == 1}) for side in ("train", "test")}
+    blocks_report = None
+    if args.split_by == "engine_blocks":
+        # the clean split puts single windows on either side at random; regroup them by engine
+        flags, padded = {}, 0
+        for i in sides["train"] + sides["test"]:
+            window = reader.read((i,))
+            if is_padded(window):
+                padded += 1
+                continue
+            flags[i] = window[0, UNIT_FLAG_CHANNEL]
+        blocks = engine_blocks(flags)
+        sides["train"], sides["test"] = split_blocks(blocks, args.test_frac, args.seed)
+        test = set(sides["test"])
+        blocks_report = {"blocks": len(blocks), "test_blocks": sum(b[0] in test for b in blocks),
+                         "zero_padded_windows_left_out": padded,
+                         "ranges": [[b[0], b[-1], len(b), "test" if b[0] in test else "train"] for b in blocks]}
+    features = {side: {i: window_features(reader.read((i,))) for i in ids} for side, ids in sides.items()}
     bank = build_bank(features["train"])
     train = make_questions(features["train"], bank, dict(zip(TYPES, args.train_per_window)), args.seed)
     if args.shift_share:
@@ -104,6 +126,9 @@ def main() -> None:
     for side, qs in (("train", train), ("test", test)):
         report[side] = {k: {"questions": sum(q["type"] == k for q in qs),
                             "answers": dict(sorted(Counter(q["answer"] for q in qs if q["type"] == k).items()))} for k in TYPES}
+    report["split_by"] = args.split_by
+    if blocks_report:
+        report["engine_blocks"] = blocks_report
     report["train_shifted"] = {k: sum(q["type"] == k and "shift" in q for q in train) for k in TYPES}
     report["question_only_test_accuracy"] = question_only_accuracy(train, test)
     report["level_from_other_channels_only"] = context_only_accuracy(train, features["train"])
@@ -111,7 +136,8 @@ def main() -> None:
     print(json.dumps(report, indent=1))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_json(args.out, {"bank": bank, "train": train, "test": test, "report": report,
-                          "split": split["name"], "seed": args.seed, "shift_share": args.shift_share})
+                          "split": split["name"] if args.split_by == "clean_split" else f"engine_blocks from {split['name']}",
+                          "windows": sides, "seed": args.seed, "shift_share": args.shift_share})
     print(f"wrote {args.out}: {len(train)} training and {len(test)} test questions")
 
 
