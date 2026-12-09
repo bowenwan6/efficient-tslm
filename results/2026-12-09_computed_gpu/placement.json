@@ -1,0 +1,26 @@
+{
+ "windows": 400,
+ "settings": {},
+ "placement": {
+  "none": {
+   "token_change_when_channel_times_2": 0.0307,
+   "patch_mean_r2": 0.8118,
+   "patch_std_r2": 0.4088
+  },
+  "before_input_norm": {
+   "token_change_when_channel_times_2": 0.3066,
+   "patch_mean_r2": 0.9998,
+   "patch_std_r2": 0.9973
+  },
+  "after_input_norm": {
+   "token_change_when_channel_times_2": 0.3178,
+   "patch_mean_r2": 0.9998,
+   "patch_std_r2": 0.9949
+  },
+  "after_projector": {
+   "token_change_when_channel_times_2": 0.5596,
+   "patch_mean_r2": 1.0,
+   "patch_std_r2": 1.0
+  }
+ }
+}
