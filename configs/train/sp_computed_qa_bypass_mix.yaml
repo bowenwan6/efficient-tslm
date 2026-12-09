@@ -1,0 +1,9 @@
+# sp_computed_qa_bypass.yaml with mixed windows in training: in half of the training samples every
+# channel the question does not ask about comes from another training window (data/computed.py,
+# mix_others_share). The asked channels, the stored shifts and the answers stay; test samples are
+# never changed. The only difference from sp_computed_qa_bypass.yaml.
+# Rules: configs/eval/computed_rules.yaml (mix_runs).
+inherit: sp_computed_qa_bypass.yaml
+name: sp_computed_qa_bypass_mix
+data:
+  mix_others_share: 0.5

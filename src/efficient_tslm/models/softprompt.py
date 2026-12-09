@@ -334,6 +334,24 @@ class EfficientSoftPrompt(OpenTSLMSP):
                 lambda m, a, out: fake_quant(out, text_range[0], text_range[1], bits)))
         return {"bits": bits, "mode": mode, "series_range": list(series_range), "text_range": list(text_range)}
 
+    @torch.no_grad()
+    def quantize_llm_weights(self, bits: int, group_size: int | None = None) -> dict:
+        """Merge the LoRA adapters into the language model, then round the weight of every linear
+        layer in its decoder layers with ``fake_quant_weight``. The embeddings, the output head,
+        the encoder and the projector keep their precision. Changes the weights in place."""
+        merged = False
+        if self.lora_enabled and hasattr(self.llm, "merge_adapter"):
+            self.llm.merge_adapter()
+            merged = True
+        layers = parameters = 0
+        for name, module in self.llm.named_modules():
+            if isinstance(module, torch.nn.Linear) and ".layers." in name and "lora_" not in name:
+                module.weight.copy_(fake_quant_weight(module.weight, bits, group_size))
+                layers += 1
+                parameters += module.weight.numel()
+        return {"weight_bits": bits, "group_size": group_size, "layers": layers, "parameters": parameters,
+                "lora_merged": merged}
+
     def _compute_context(self):
         if self.bf16_compute and str(self.device).startswith("cuda"):
             return torch.autocast(device_type="cuda", dtype=torch.bfloat16)
@@ -515,6 +533,23 @@ def fake_quant(x: torch.Tensor, low: float, high: float, bits: int) -> torch.Ten
     scale = (high - low) / steps
     q = torch.round((x.float().clamp(low, high) - low) / scale)
     return (q * scale + low).to(x.dtype)
+
+
+def fake_quant_weight(weight: torch.Tensor, bits: int, group_size: int | None = None) -> torch.Tensor:
+    """Round-to-nearest quantization of a linear weight (outputs, inputs) to ``2**bits`` levels:
+    one scale and one integer zero point per output row, or per group of ``group_size`` inputs
+    within a row (the usual W8 and W4-g128 formats; weights are dequantized back to the dtype of
+    ``weight``, so only the rounding is simulated)."""
+    rows, cols = weight.shape
+    if group_size and cols % group_size:
+        raise ValueError(f"{cols} inputs do not split into groups of {group_size}")
+    w = weight.float().reshape(rows, cols // group_size, group_size) if group_size else weight.float()
+    low, high = w.amin(dim=-1, keepdim=True), w.amax(dim=-1, keepdim=True)
+    top = 2**bits - 1
+    scale = ((high - low) / top).clamp(min=1e-8)
+    zero = torch.round(-low / scale).clamp(0, top)
+    q = (torch.round(w / scale) + zero).clamp(0, top)
+    return ((q - zero) * scale).reshape(rows, cols).to(weight.dtype)
 
 
 def _checkpointed(fn, *args, **kwargs):

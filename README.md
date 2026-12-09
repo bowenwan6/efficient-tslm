@@ -503,6 +503,30 @@ out-of-range input rather than lost information. One 8-bit scale for the whole i
 1 point in all three models; time-series tokens span about ten times the range of the embedding
 matrix, which 8 bits cover.
 
+**On a model that reads the series** (December 9,
+[`results/2026-12-09_quantization/`](results/2026-12-09_quantization/README.md)). This is the
+level-bypass model of the computed questions below, scored on 3,362 test questions and paired with
+the same model unquantized; a re-run changes none of its answers. The rounding is simulated, so
+these are accuracy numbers only.
+
+| Rounded | Bits | Points lost [95% CI] | Verdict (1-point line) |
+|---|---:|---|---|
+| Decoder weights, LoRA merged, one scale per row | 8 | −0.1 [−0.4, +0.2] | no loss |
+| Decoder weights, one scale per 128 inputs | 4 | 1.1 [0.4, 1.8] | unclear |
+| Time-series tokens | 4 | 0.3 [−0.2, +0.9] | no loss |
+| Time-series tokens | 2 | **14.3** [12.6, 15.9] | loss |
+| Time-series tokens, released model (reads the series less) | 2 | 0.0 [−0.9, +0.9] | no loss |
+| All input tokens, one scale | 8 | 0.7 [0.2, 1.3] | unclear |
+| All input tokens, one scale | 4 | **85.4** [84.2, 86.6] | loss: 94% of answers are not an option |
+| All input tokens, separate series and text scales | 4 | 2.1 [1.2, 3.0] | loss |
+
+- The same 2-bit tokens cost the reading model 14.3 points and the released model nothing, on the
+  same questions.
+- The series tokens span 6.4 times the range of the text embeddings. With one 4-bit scale, the text
+  falls on at most three levels and the model stops answering.
+- Time-series tokens therefore need their own scale at 4 bits, as image tokens do in
+  vision-language models; at 8 bits one scale costs under a point.
+
 Without the statistics text a prompt has 462 fewer text tokens: 552 instead of 1,014 at 60
 samples per token (`scripts/analysis/prompt_tokens.py`).
 

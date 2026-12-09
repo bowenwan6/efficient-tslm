@@ -133,3 +133,77 @@ gpu_comparison:
   accuracy_guard: 0.03
   learned_margin: 0.10
   # verdict wording as in residual_experiment
+
+# ---- Three more Llama-3.2-1B arms. Added on 2026-12-09 (about 05:50 UTC), before any was trained.
+# Same questions, batch, 4 epochs, learning rates, final checkpoint and evaluation as gpu_runs.
+#   released_seed1  sp_computed_qa.yaml with train.seed=1: a replicate of the released arm
+#   bypass_seed1  sp_computed_qa_bypass.yaml with train.seed=1: a replicate of the bypass arm
+#   mix           sp_computed_qa_bypass_mix.yaml (seed 0): the bypass, and in half of the training
+#                 samples every channel the question does not ask about comes from another training
+#                 window (mix_others_share 0.5). The asked channels and the answer stay; test samples
+#                 are never changed.
+# Why mix: with the bypass, a level question is still answered 0.507 of the time with its channel
+# hidden, and a "highest" question 0.396 with its four channels hidden (chance 0.25): the other
+# channels tell much of the answer. Prediction, not a rule: with mixed windows, hiding the asked
+# channels costs more and the far shift is followed more often.
+mix_runs:
+  mix_others_share: 0.5
+  # Replicate: "replicated" if gpu_comparison with A = released_seed1, B = bypass_seed1 says
+  # "works". Also reported: released (seed 0) against bypass_seed1, and seed 1 minus seed 0 of
+  # each arm for every read-out, paired per question, as the seed-to-seed spread (no verdict).
+  # Mix: gpu_comparison with A = bypass (seed 0), B = mix. The same comparison against
+  # bypass_seed1 is reported too; if the two verdicts differ, the result is "depends on the
+  # reference seed". Reported, not judged: accuracy with only the asked channels masked per type,
+  # and how far the answer moves on a far shift.
+  comparison_section: gpu_comparison
+
+# ---- Technique 3 on a model that reads the series. Added on 2026-12-09 (about 06:05 UTC), before
+# any quantized model was evaluated.
+# Question 2 of the proposal: how much accuracy does the fine-tuned model lose at 8 and 4 bits? On
+# November 18, quantizing the time-series tokens cost nothing down to 2 bits, but those models
+# answered without the series. The bypass arm of gpu_runs (seed 0) reads the series on these
+# questions, so the same compression can show a cost here.
+# Settings (scripts/evaluate_computed.py, conditions own and far, no attention checks; the
+# rounding is simulated, so these give accuracy, not memory or latency):
+#   w8           --weight-bits 8: LoRA merged into the decoder weights, one scale per output row
+#   w4g128       --weight-bits 4 --weight-group-size 128: one scale per 128 inputs
+#   t4           --token-bits 4 --token-quant series: the time-series tokens entering the LLM,
+#                ranges from the first 64 test questions
+#   t2           --token-bits 2 --token-quant series
+#   released_t2  the released arm of gpu_runs (seed 0) as t2: a model that reads the series less
+#   none         the bypass arm unquantized, run the same way: answers that change without any
+#                rounding (reported; every other setting is read against this floor)
+# Each is compared with the same model's evaluation in gpu_runs (same questions, batches and
+# order), paired per question. Prediction, not a rule: w8 and t4 lose nothing, w4g128 loses less
+# than 0.03, and t2 costs the bypass arm more than the released arm.
+# Added at about 06:10 UTC, before these three were evaluated and before any result of the settings
+# above was read: all tokens entering the LLM, text embeddings included, with one scale for series
+# and text (s) or separate scales (sep). Question 2 asks whether time-series tokens need their own
+# scales, as image tokens do in vision-language models.
+#   s8    --token-bits 8 --token-quant shared
+#   s4    --token-bits 4 --token-quant shared
+#   sep4  --token-bits 4 --token-quant separate
+# Prediction, not a rule: s8 loses nothing, and s4 loses more than sep4.
+quant_runs:
+  # loss = unquantized minus quantized accuracy on the questions with their own series, pooled,
+  # with its 95% paired bootstrap interval. "no loss": the whole interval is at or below
+  # loss_tolerance; "loss": the whole interval is above it; otherwise "unclear". Reported, not
+  # judged: the loss per type, the share of answers that change, and the change in far-shift
+  # follow (under token quantization a far shift can leave the calibrated range and saturate).
+  loss_tolerance: 0.01
+  shift_condition: far
+
+# ---- Pre-check for a rotation bypass. Added on 2026-12-09 (about 07:25 UTC), before the measure
+# below was ever computed. The bypass adds W·z + c to each time-series token (z: the standardised
+# mean and std of the token's patch), which grows without bound as the level moves; a far shift
+# (two or three ranges, never in training) may give tokens the language model did not learn to
+# read. scripts/analysis/bypass_scale.py measures, on the bypass arm of gpu_runs (seed 0), for
+# every far-shift question and the asked channel's patches: ratio = ||W·z + c|| / ||projector
+# token||, on the series as shifted and as stored (median over the patches, then over questions).
+rotation_precheck:
+  # Train a rotation-bypass arm (W·phi(z), phi = cos and sin of z at several frequencies, so the
+  # vector's length stays fixed) after the main runs only if both hold:
+  #   scale: the median shifted ratio is at least scale_factor times the median stored ratio;
+  #   link: questions whose answer does not follow the shift have a higher median shifted ratio
+  #         than those whose answer follows; the 95% bootstrap interval of the difference is above 0.
+  scale_factor: 1.5
