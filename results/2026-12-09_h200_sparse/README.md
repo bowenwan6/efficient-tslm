@@ -16,7 +16,7 @@ head dimension 64).
 
 The rules were fixed before any GPU data ([`scripts/sparse_runs/README.md`](../../scripts/sparse_runs/README.md)).
 
-| Check | Rule | H200 (this run) | A100, Dec 6 ([coffee_inference](../coffee_inference/README.md)) |
+| Check | Rule | H200 (this run) | A100, Dec 6 ([2026-12-07_a100](../2026-12-07_a100/README.md)) |
 |---|---|---|---|
 | G1 | the three GPU tests pass; no failure in the suite | pass (119 passed; 2 skipped: the `flamingo` extra and Liger) | pass |
 | G2 | kernel forward + backward ≥ 5× SDPA at 50,196 tokens | **2.39×**: fail | 1.20×: fail |
