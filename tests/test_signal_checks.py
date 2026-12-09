@@ -141,6 +141,48 @@ def test_token_quantization_hooks(make_model):
         model.set_token_quantization(8, "series")
 
 
+def test_weight_rounding_stays_within_half_a_step_of_each_row_or_group():
+    from efficient_tslm.models.softprompt import fake_quant_weight
+
+    torch.manual_seed(0)
+    w = torch.randn(6, 32)
+    for bits, group in ((8, None), (4, 8), (2, 16)):
+        q = fake_quant_weight(w, bits, group)
+        assert q.dtype == w.dtype and q.shape == w.shape
+        blocks, original = (q, w) if group is None else (q.reshape(-1, group), w.reshape(-1, group))
+        step = (original.amax(1) - original.amin(1)) / (2**bits - 1)
+        assert ((blocks - original).abs().amax(1) <= step / 2 + 1e-6).all()
+        assert max(b.unique().numel() for b in blocks) <= 2**bits
+    with pytest.raises(ValueError):
+        fake_quant_weight(w, 4, 12)
+
+
+def test_llm_weight_quantization_merges_lora_once_and_rounds_only_decoder_layers(make_model):
+    from efficient_tslm.data.synthetic import simulation_sample
+
+    model = make_model(patch_size=4, lora=True)
+    for name, p in model.llm.named_parameters():
+        if "lora_B" in name:
+            torch.nn.init.normal_(p, std=0.05)      # LoRA B starts at zero; make the adapters count
+    model.eval()
+    batch = [simulation_sample(2, 40, "")]
+    embedding = model.llm.get_input_embeddings().weight.detach().clone()
+    with torch.no_grad():
+        embeds, mask = model.pad_and_apply_batch(batch)
+        before = model.llm(inputs_embeds=embeds, attention_mask=mask).logits
+        info = model.quantize_llm_weights(16)       # 16 bits: the merge alone, rounding negligible
+        after = model.llm(inputs_embeds=embeds, attention_mask=mask).logits
+    assert info["lora_merged"] and info["layers"] == 2 * 7
+    assert torch.allclose(after, before, atol=1e-3)  # the adapters count once
+    model = make_model(patch_size=4, lora=True)
+    info = model.quantize_llm_weights(4, group_size=16)
+    rounded = [m.weight for n, m in model.llm.named_modules()
+               if isinstance(m, torch.nn.Linear) and ".layers." in n and "lora_" not in n]
+    assert len(rounded) == info["layers"] == 14
+    assert all(g.unique().numel() <= 16 for w in rounded for g in w.detach().reshape(-1, 16))
+    assert torch.equal(model.llm.get_input_embeddings().weight, embedding)
+
+
 def test_statistics_text_mismatch_shows_another_samples_statistics(toy):
     root, seq, pairs = toy
     cfg = {"root": str(root), "normalize": "none", "stats_text_mismatch": 0.5}
