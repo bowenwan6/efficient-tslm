@@ -367,6 +367,32 @@ def test_quantized_evaluation_is_judged_by_its_loss_against_the_same_model(tmp_p
     assert small["verdict"] == "unclear" and small["loss"]["low"] <= rules["quant_runs"]["loss_tolerance"] < small["loss"]["high"]
 
 
+def test_bypass_norms_split_each_token_into_the_bypass_and_the_projector_part(setup):
+    from efficient_tslm.eval.computed import bypass_token_norms
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:20], bank, path)
+    model = _standin(bank, level_bypass=True)
+    model.fit_level_statistics([ds[i] for i in range(8)])
+    i = next(k for k, q in enumerate(ds.questions) if q["type"] == "level")
+    channel, series = ds.questions[i]["channels"][0], ds.sample(i)["time_series"]
+    zero = bypass_token_norms(model, series, channel)
+    assert zero["bypass"].abs().max() == 0 and (zero["token"] > 0).all()    # the bypass starts at zero
+    torch.nn.init.normal_(model.projector.level.linear.weight, std=0.5)
+    torch.nn.init.normal_(model.projector.level.linear.bias, std=0.5)
+    once = bypass_token_norms(model, series, channel)
+    assert torch.allclose(once["token"], zero["token"], atol=1e-5)         # the projector part is unchanged
+    with torch.no_grad():
+        model.projector.level.linear.weight.mul_(2)
+        model.projector.level.linear.bias.mul_(2)
+    twice = bypass_token_norms(model, series, channel, once["real"])
+    assert torch.allclose(twice["bypass"], 2 * once["bypass"], rtol=1e-4)
+    assert torch.allclose(twice["ratio"], twice["bypass"] / twice["token"])
+    padded = series.clone()
+    padded[:, -2 * model.patch_size:] = 0                                    # two patches of padding
+    assert len(bypass_token_norms(model, padded, channel)["ratio"]) == len(once["ratio"]) - 2
+
+
 def test_series_mask_cuts_every_path_from_the_series_to_the_answer(setup, standin):
     from efficient_tslm.eval import attention as att
 

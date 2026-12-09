@@ -62,6 +62,25 @@ def condition_samples(dataset: ComputedQADataset, indices: list[int], condition:
     return [(i, s) for i, s in jobs if s["reference"] is not None]  # too close to call on the new series
 
 
+@torch.no_grad()
+def bypass_token_norms(model, series: torch.Tensor, channel: int, real: torch.Tensor | None = None) -> dict:
+    """For each patch of ``channel`` in ``series`` [channels, steps] of a model with the level bypass:
+    the norm of the bypass's vector (W·z + c), the norm of the projector's token without it, and
+    their ratio. ``real`` [patches] picks the patches (default: those that are not all zero, i.e.
+    not padding); it is returned so that a changed series can be measured on the same patches."""
+    x = series.to(model.device, torch.float32)
+    x = torch.nn.functional.pad(x, (0, -x.shape[1] % model.patch_size))
+    with model._compute_context():
+        total = model.projector(model.encoder(x)).float()     # the bypass's hook adds W·z + c
+        level = model.projector.level(x).float()
+    if real is None:
+        real = x[channel].reshape(-1, model.patch_size).ne(0).any(-1)
+    bypass = level[channel].norm(dim=-1)
+    token = (total - level)[channel].norm(dim=-1)
+    return {"bypass": bypass[real].cpu(), "token": token[real].cpu(),
+            "ratio": (bypass / token.clamp_min(1e-6))[real].cpu(), "real": real}
+
+
 @torch.inference_mode()
 def run_conditions(model, dataset: ComputedQADataset, conditions=CONDITIONS, batch_size: int = 16,
                    limit: int | None = None, seed: int = 0, log=None) -> list[dict]:
