@@ -56,6 +56,47 @@ HIGHEST_MIN_SHARE = 0.15 # every channel of a set wins at least this share of th
 MIN_ANSWER_SHARE = 0.10  # a channel is asked about only if each answer has this share
 
 
+UNIT_FLAG_CHANNEL = 32   # constant over an engine (it takes three evenly spaced values per source file)
+
+
+def is_padded(window: np.ndarray) -> bool:
+    """The last window of a flight is filled up with zeros in every channel."""
+    return bool((window == 0).all(axis=1).any())
+
+
+def engine_blocks(flags: dict[int, float]) -> list[list[int]]:
+    """Window ids grouped into runs of neighbouring ids with the same unit flag.
+
+    EngineMT-QA has no engine ids. Its rows are in time order (a row continues the row before it
+    until a flight ends), and channel ``UNIT_FLAG_CHANNEL`` is constant over an engine, so a run
+    of rows with one value holds one or more whole engines and no engine is in two runs."""
+    blocks: list[list[int]] = []
+    last = None
+    for i in sorted(flags):
+        value = round(float(flags[i]), 3)
+        if value != last:
+            blocks.append([])
+            last = value
+        blocks[-1].append(i)
+    return blocks
+
+
+def split_blocks(blocks: list[list[int]], test_frac: float, seed: int = 0) -> tuple[list[int], list[int]]:
+    """Whole blocks to the test side, in random order, until it holds ``test_frac`` of the windows."""
+    order = list(range(len(blocks)))
+    random.Random(seed).shuffle(order)
+    total, test = sum(len(b) for b in blocks), set()
+    count = 0
+    for k in order:
+        if count >= test_frac * total:
+            break
+        test.add(k)
+        count += len(blocks[k])
+    train_ids = [i for k, b in enumerate(blocks) if k not in test for i in b]
+    test_ids = [i for k, b in enumerate(blocks) if k in test for i in b]
+    return train_ids, test_ids
+
+
 def window_features(window: np.ndarray) -> dict[str, np.ndarray]:
     """Per-channel mean, and second-half mean minus first-half mean, of a [steps, channels] window."""
     half = window.shape[0] // 2

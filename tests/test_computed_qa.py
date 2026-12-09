@@ -186,19 +186,27 @@ def test_test_time_changes_are_of_kinds_training_never_makes(setup):
     assert all(seen[name] > 10 for name in computed.PERTURBATIONS), seen
 
 
+def _standin(bank, **kwargs):
+    from efficient_tslm.models.standin import build_standin, standin_texts
+
+    torch.set_num_threads(2)
+    return build_standin(standin_texts(bank), hidden=32, layers=2, heads=2, **kwargs).eval()
+
+
 @pytest.fixture(scope="module")
 def standin(setup):
-    from efficient_tslm.models.standin import build_standin, standin_texts
+    model = _standin(setup[2], level_bypass=True)
+    torch.nn.init.normal_(model.projector.level.linear.weight, std=0.5)   # as if trained: the bypass starts at zero
+    return model
 
+
+def test_level_bypass_starts_as_the_plain_model_and_carries_the_scale_once_trained(setup, standin):
     path, _, bank, questions = setup
-    torch.set_num_threads(2)
-    return build_standin(standin_texts(bank), hidden=32, layers=2, heads=2, level_bypass=True).eval()
-
-
-def test_level_bypass_tells_a_series_from_twice_that_series(setup, standin):
-    from efficient_tslm.models.standin import build_standin, standin_texts
-
-    plain = build_standin(standin_texts(setup[2]), hidden=32, layers=2, heads=2).eval()
+    plain, fresh = _standin(bank), _standin(bank, level_bypass=True)
+    ds = computed.ComputedQADataset(questions[:4], bank, path)
+    batch = [ds[i] for i in range(4)]
+    with torch.no_grad():
+        assert torch.equal(plain.pad_and_apply_batch(batch)[0], fresh.pad_and_apply_batch(batch)[0])   # zero at the start
     x = torch.randn(4, 600)
 
     def change(model):
@@ -207,7 +215,126 @@ def test_level_bypass_tells_a_series_from_twice_that_series(setup, standin):
         return float(((b - a).norm(dim=-1) / a.norm(dim=-1)).mean())
 
     assert change(plain) < 0.15 < change(standin)
-    assert "level.weight" in standin.projector.state_dict()
+    state = fresh.projector.state_dict()
+    assert {"level.linear.weight", "level.center", "level.scale", "level.fitted"} <= set(state)
+    assert not bool(state["level.fitted"])
+    fresh.fit_level_statistics(batch)
+    level = fresh.projector.level
+    feats = level.features(torch.cat([b["time_series"] for b in batch]))
+    z = (feats - level.center) / level.scale
+    assert bool(level.fitted) and z.mean((0, 1)).abs().max() < 1e-4 and (z.std((0, 1)) - 1).abs().max() < 0.05
+
+
+def _condition_windows(n=300, seed=0):
+    """Channels 4.. are a function of the four condition channels plus a small own part."""
+    rng = np.random.default_rng(seed)
+    w = rng.normal(size=(n, 1, 4)) + 0.1 * rng.normal(size=(n, 600, 4))
+    mix = np.random.default_rng(99).normal(size=(4, CHANNELS - 4))
+    own = 0.3 * rng.normal(size=(n, 1, CHANNELS - 4))
+    rest = np.tanh(w @ mix) + own
+    return np.concatenate([w, rest], axis=2).astype(np.float32), own[:, 0]
+
+
+def test_condition_model_explains_the_shared_part_and_leaves_the_own_part():
+    from efficient_tslm.models.bypass import ConditionModel
+
+    train, _ = _condition_windows(300, 0)
+    test, own = _condition_windows(100, 1)
+    model = ConditionModel.fit(train, steps=600, hidden=32)
+    assert not any(p.requires_grad for p in model.parameters())
+    assert model.explained(test)[4:].min() > 0.5
+    series = torch.as_tensor(test).transpose(1, 2)                       # [n, channels, steps]
+    residual = model.residual(series)
+    assert residual[:, :4].abs().max() == 0                              # condition channels predict themselves
+    got = residual[:, 4:].mean(-1).numpy()
+    assert np.corrcoef(got.ravel(), own.ravel())[0, 1] > 0.8             # the own part is what is left
+    shifted = series.clone()
+    shifted[:, 10] += 0.7                                                # a shift of one channel shows up one to one
+    delta = model.residual(shifted) - residual
+    assert torch.allclose(delta[:, 10], torch.full_like(delta[:, 10], 0.7), atol=1e-5) and delta[:, :10].abs().max() == 0
+    padded = train.copy()
+    padded[:50, 300:] = 0                                                # padding steps are left out of the fit
+    again = ConditionModel.fit(padded, steps=50, hidden=32)
+    assert float(again.in_scale.min()) > 0.5
+
+
+def test_residual_reaches_the_tokens_of_the_channel_it_belongs_to(setup):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:40], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    condition = ConditionModel.fit(windows, steps=200, hidden=16)
+    model = _standin(bank, level_bypass=True, condition=condition)
+    assert model.projector.level.linear.in_features == 4
+    model.fit_level_statistics([ds[i] for i in range(8)])
+    torch.nn.init.zeros_(model.projector.level.linear.weight)
+    with torch.no_grad():
+        model.projector.level.linear.weight[:, 2:].normal_(std=0.5)     # only the residual features count
+    from efficient_tslm.eval.flow import SERIES, prompt_kinds
+
+    i = next(k for k, q in enumerate(ds.questions) if q["type"] == "level" and q["channels"][0] >= 4)
+    c = ds.questions[i]["channels"][0]
+    own, moved = ds.sample(i), ds.sample(i, shift=0.8)
+    kinds, channels = prompt_kinds(model, own)
+    with torch.no_grad():
+        a, b = model.pad_and_apply_batch([own])[0][0], model.pad_and_apply_batch([moved])[0][0]
+        base = _standin(bank).pad_and_apply_batch([own, moved])[0]
+    diff = (b - a).norm(dim=-1)
+    encoder_only = (base[1] - base[0]).norm(dim=-1)
+    touched = (kinds == SERIES) & (channels == c)
+    assert (diff[touched] > encoder_only[touched] + 1e-3).all() and diff[~touched].max() < 1e-5
+    # a batch of two is lined up sample by sample
+    with torch.no_grad():
+        both = model.pad_and_apply_batch([own, moved])[0]
+    assert torch.allclose(both[0, : len(a)], a, atol=1e-5) and torch.allclose(both[1, : len(b)], b, atol=1e-5)
+
+
+def test_engine_blocks_keep_runs_of_rows_together():
+    flags = {i: 0.5 for i in range(1, 40)} | {i: -1.2 for i in range(40, 55)} | {i: 0.5 for i in range(55, 100)} | {i: 0.0 for i in range(100, 130)}
+    blocks = computed.engine_blocks(flags)
+    assert [(b[0], b[-1]) for b in blocks] == [(1, 39), (40, 54), (55, 99), (100, 129)]
+    train, test = computed.split_blocks(blocks, 0.3, seed=1)
+    assert set(train) | set(test) == set(flags) and not set(train) & set(test) and len(test) >= 0.3 * len(flags)
+    for b in blocks:
+        assert set(b) <= set(train) or set(b) <= set(test)
+    window = np.ones((600, CHANNELS), dtype=np.float32)
+    assert not computed.is_padded(window)
+    window[400:] = 0
+    assert computed.is_padded(window)
+
+
+def test_arms_are_compared_per_question(tmp_path):
+    import json
+
+    from efficient_tslm.eval.computed import compare_arms, load_rules
+
+    def write(name, far_follow, drop, share, level_accuracy):
+        d = tmp_path / name
+        d.mkdir()
+        with (d / "predictions.jsonl").open("w") as f:
+            for i in range(400):
+                f.write(json.dumps({"index": i, "condition": "far", "type": "level", "asked_channel": 0 if i % 4 == 0 else 7,
+                                    "own_reference": "a", "reference": "c", "prediction": "c" if i % 100 < far_follow * 100 else "a"}) + "\n")
+        with (d / "attention_rows.jsonl").open("w") as f:
+            for i in range(400):
+                f.write(json.dumps({"index": i, "type": "level", "asked_share": share + 0.001 * (i % 7), "correct": True,
+                                    "correct_asked_series_masked": i % 100 >= drop * 100}) + "\n")
+        own = {k: {"accuracy": level_accuracy, "chance": 0.25} for k in ("level", "highest", "change", "pooled")}
+        (d / "metrics.json").write_text(json.dumps({"summary": {"own": own}}))
+        return d
+
+    rules = load_rules()
+    a = write("a", 0.20, 0.10, 0.10, 0.55)
+    better = compare_arms(a, write("b1", 0.50, 0.30, 0.20, 0.55), rules, condition_channels=(0, 1, 2, 3))
+    assert better["verdict"] == "works" and better["far_shift_follow"]["B_minus_A"] == pytest.approx(0.30)
+    assert better["far_shift_follow_not_a_condition_channel"]["questions"] == 300
+    same = compare_arms(a, write("b2", 0.20, 0.10, 0.10, 0.55), rules)
+    assert same["verdict"] == "does not work" and not same["checks"]["far_shift_gain"]
+    worse_accuracy = compare_arms(a, write("b3", 0.50, 0.30, 0.20, 0.40), rules)
+    assert worse_accuracy["verdict"] == "unclear" and not worse_accuracy["checks"]["accuracy_kept"]
+    nothing_learned = compare_arms(write("a4", 0.2, 0.1, 0.1, 0.27), write("b4", 0.5, 0.3, 0.2, 0.30), rules)
+    assert nothing_learned["verdict"] == "unclear"
 
 
 def test_series_mask_cuts_every_path_from_the_series_to_the_answer(setup, standin):

@@ -248,8 +248,13 @@ def attention_report(model, initial_model, jobs: list[tuple[int, dict]], questio
     out["sink"] = sink
     log(f"sink {sink}")
 
+    kept: dict = {}
+
     def run(mask, layers=None, seed=0):
-        return accuracy(masked_predictions(model, jobs, questions, mask, layers, main["A2_control_share"], seed, batch_size))
+        records = masked_predictions(model, jobs, questions, mask, layers, main["A2_control_share"], seed, batch_size)
+        if layers is None and seed == 0:
+            kept[mask] = {r["index"]: r["prediction"] == r["reference"] for r in records}
+        return accuracy(records)
 
     def mean_of_draws(mask):
         runs = [run(mask, seed=d) for d in range(main["A2_control_draws"])]
@@ -280,4 +285,7 @@ def attention_report(model, initial_model, jobs: list[tuple[int, dict]], questio
         }
         log(f"layers {segment[0]}-{segment[-1]}: {layers[f'{segment[0]}-{segment[-1]}']}")
     out["layers"] = {"unmasked": base, "masked_in_all": cut, "segments": layers}
+    out["per_question"] = [{"index": r["index"], "type": r["type"], "asked_share": round(r["asked_share"], 5),
+                            "correct": kept["none"][r["index"]], "correct_asked_series_masked": kept["asked_series"][r["index"]]}
+                           for r in trained["per_question"]]
     return out
