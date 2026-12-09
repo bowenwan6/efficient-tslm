@@ -342,5 +342,32 @@ long_runs:
   #   per-sample draws depend on the seed only (num_workers is fixed at 8 in the config); the GPU
   #   adds only the run-to-run noise of its kernels, as a repeat on the same GPU would. No verdict
   #   depends on the GPU; each arm's GPU is in times.log.
-  min_seeds: 4
+  # Changed on 2026-12-09 (about 16:30 UTC), after the result of bypass_seed1_e8 was known (it reads:
+  # mask drop 0.373, final loss 0.040) and before any other 8-epoch arm finished. Bowen: three seed
+  # pairs are enough, but no verdict from a run that has not converged.
+  # Seeds 1, 0 and 2. bypass_seed3_e8 and released_seed3_e8 are dropped and min_seeds is 3, so the
+  # verdicts above that need min_seeds use seeds 0, 1 and 2. Fix 1 then reads "works in all three
+  # seeds" (3 of 3 say "works"), "does not help" (none does), otherwise "depends on the seed".
+  # Convergence, from the training loss only. L_k is the mean logged loss over the k-th tenth of a
+  # run's steps. A run has converged if L_5 - L_10 <= converge_delta: its loss fell by at most 0.02
+  # over the last six tenths. Those hold about a third of the learning-rate budget (the rate falls
+  # linearly to zero), so an end that is flat only because the rate reaches zero does not pass.
+  # 0.02 is about five times the largest standard error of a tenth's mean in the 4-epoch runs (0.004)
+  # and about seven times the change of the question-only run, whose loss is flat (0.003). It is set
+  # from the 4-epoch curves only. At 4 epochs only the question-only run would pass (mix 0.031,
+  # released seed 0 0.039, bypass seed 1 0.090; the runs that read fell by 0.20 to 0.35).
+  # A run that does not read and has not converged is left out of every verdict. Both arms of its
+  # seed are trained again for rerun_epochs (16 epochs, 55,584 steps, the same schedule shape), and
+  # the seed is judged on that pair, checked the same way; there is no further re-run. A run that
+  # reads is kept whether or not it has converged; its check result is reported with it, since its
+  # accuracy may still rise. Re-runs come after the 8-epoch arms of seeds 1, 0 and 2, in that seed
+  # order, and start only if both arms can end before the machine is due back. A seed that needs a
+  # re-run and does not get one is left out. Time no re-run uses goes to the exploration arms.
+  # Too short, for a seed judged at 16 epochs: "8 epochs were too short to show it" if the run reads
+  # at 16, "not a question of length up to 16 epochs" if it does not and has converged, otherwise
+  # no verdict. At 8 epochs, "not a question of length up to 8 epochs" also needs the check passed.
+  # The loss rule uses the runs that enter the verdicts, each seed at the budget it is judged at.
+  min_seeds: 3
   min_runs_each_side: 2
+  converge_delta: 0.02
+  rerun_epochs: 16
