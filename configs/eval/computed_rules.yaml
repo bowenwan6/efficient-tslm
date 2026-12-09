@@ -176,6 +176,14 @@ mix_runs:
 # Each is compared with the same model's evaluation in gpu_runs (same questions, batches and
 # order), paired per question. Prediction, not a rule: w8 and t4 lose nothing, w4g128 loses less
 # than 0.03, and t2 costs the bypass arm more than the released arm.
+# Added at about 06:20 UTC, before these three were evaluated and before any result of the settings
+# above was read: all tokens entering the LLM, text embeddings included, with one scale for series
+# and text (s) or separate scales (sep). Question 2 asks whether time-series tokens need their own
+# scales, as image tokens do in vision-language models.
+#   s8    --token-bits 8 --token-quant shared
+#   s4    --token-bits 4 --token-quant shared
+#   sep4  --token-bits 4 --token-quant separate
+# Prediction, not a rule: s8 loses nothing, and s4 loses more than sep4.
 quant_runs:
   # loss = unquantized minus quantized accuracy on the questions with their own series, pooled,
   # with its 95% paired bootstrap interval. "no loss": the whole interval is at or below
