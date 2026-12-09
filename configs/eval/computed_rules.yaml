@@ -381,6 +381,10 @@ long_runs:
   # concerns a seed's released and bypass pair: an exploration arm is still compared with
   # bypass_seedS_e8 as above if each of the two runs reads or has converged (bypass_seed1_e8 reads);
   # otherwise its comparison is reported without a verdict.
+  # Changed on 2026-12-09 (about 19:50 UTC), before any exploration arm started and before the result
+  # of released_seed0_e8. Bowen: DeepStack is tested later, and the GPUs go back once the seed pairs
+  # are done. deepstack_seed1_e8, deepstack_seed0_e8 and mix_seed1_e8 are not run, so the exploration
+  # comparisons and the DeepStack verdict are not given here. The seed pairs and their rules stay.
   min_seeds: 3
   min_runs_each_side: 2
   converge_delta: 0.02
