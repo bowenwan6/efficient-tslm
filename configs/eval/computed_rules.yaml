@@ -133,3 +133,25 @@ gpu_comparison:
   accuracy_guard: 0.03
   learned_margin: 0.10
   # verdict wording as in residual_experiment
+
+# ---- Two more Llama-3.2-1B arms. Added on 2026-12-09 (about 06:00 UTC), before either was trained.
+# Same questions, batch, 4 epochs, learning rates, final checkpoint and evaluation as gpu_runs.
+#   bypass_seed1  sp_computed_qa_bypass.yaml with train.seed=1: a replicate of the bypass arm
+#   mix           sp_computed_qa_bypass_mix.yaml (seed 0): the bypass, and in half of the training
+#                 samples every channel the question does not ask about comes from another training
+#                 window (mix_others_share 0.5). The asked channels and the answer stay; test samples
+#                 are never changed.
+# Why mix: with the bypass, a level question is still answered 0.507 of the time with its channel
+# hidden, and a "highest" question 0.396 with its four channels hidden (chance 0.25): the other
+# channels tell much of the answer. Prediction, not a rule: with mixed windows, hiding the asked
+# channels costs more and the far shift is followed more often.
+mix_runs:
+  mix_others_share: 0.5
+  # Replicate: "replicated" if gpu_comparison with A = released (seed 0), B = bypass_seed1 says
+  # "works". bypass_seed1 minus bypass (seed 0) is reported for every read-out, paired per
+  # question, as the seed-to-seed spread; no verdict.
+  # Mix: gpu_comparison with A = bypass (seed 0), B = mix. The same comparison against
+  # bypass_seed1 is reported too; if the two verdicts differ, the result is "depends on the
+  # reference seed". Reported, not judged: accuracy with only the asked channels masked per type,
+  # and how far the answer moves on a far shift.
+  comparison_section: gpu_comparison
