@@ -80,12 +80,21 @@ will be repeated on an L4; [details, tables and checks are below](#results).
 > [Where the series is lost](#where-the-series-is-lost).
 
 > **A linear path for the signal level (Dec 9).** Without the mean/std text, the encoder drops how
-> large a signal is. Adding each patch's mean and std through one linear layer after the projector
-> lifts Llama-3.2-1B from 0.488 to 0.877 on questions whose answers are computed from the series
-> (chance 0.279, test engines unseen in training), and the answer now follows a shift of the asked
-> channel that never appeared in training (0.268 → 0.468). An operating-condition residual on top
-> raises accuracy to 0.931, but by its pre-set rule the result is unclear: the model does not rely
-> more on the asked channel. See
+> large a signal is. We add each patch's mean and std through one linear layer after the projector,
+> and test on questions whose answers are computed from the series (chance 0.279, test engines
+> unseen in training).
+>
+> - **4 epochs, seed 0:** Llama-3.2-1B rises from 0.488 to 0.877. The answer follows a shift of
+>   the asked channel that never appeared in training (0.268 → 0.468).
+> - **4 epochs, second seed:** the arms swap.
+> - **8 epochs:** with the bypass, the model reaches 0.980 and 0.955 with seeds 0 and 1, against
+>   0.694 and 0.719 without it. It follows the unseen shift 0.968 and 0.738 of the time, against
+>   0.211 and 0.230.
+> - **Verdict:** by the rules set before the 8-epoch runs, only seed 0 counts. The released seed-1
+>   run had neither learned to read the asked channel nor converged.
+>
+> An operating-condition residual on top raises accuracy to 0.931 at 4 epochs. By its pre-set rule
+> the result is unclear: the model does not rely more on the asked channel. See
 > [Questions whose answers are computed from the series](#questions-whose-answers-are-computed-from-the-series).
 
 ## Research questions
@@ -576,7 +585,52 @@ position gives the series tokens less attention than the untrained model did (0.
 the bypass) but the asked channel more (0.067 → 0.096). Under a far shift the bypass model moves
 toward the new range in all but one case, but stops one range short 53% of the time. When the top channel of a
 "highest" question is lowered (also never in training) it keeps its old answer 49% of the time.
-Its loss was still falling at the end, and this is one seed.
+Its loss was still falling at the end.
+
+**A second seed, 4 epochs** ([`results/2026-12-09_replicate_mix/`](results/2026-12-09_replicate_mix/README.md)).
+Both arms again with `train.seed=1`, nothing else changed; the rules (`mix_runs`) were committed
+before training.
+
+- **The arms swapped.** The encoder as released read the asked channel: masking it cost 0.217, at
+  0.751 accuracy. The bypass hardly did: 0.042, at 0.643.
+- **Not replicated.** By the pre-set rule the gain did not replicate.
+- **Too short.** None of these runs had converged.
+- **Mixed windows.** The bypass trained with mixed windows reached 0.432. In half of its training
+  samples, every channel the question does not ask about comes from another window.
+
+**Eight epochs** ([`results/2026-12-09_long_runs/`](results/2026-12-09_long_runs/README.md)). Both
+arms with seeds 0 and 1, trained for 8 epochs (27,792 steps). The rules (`long_runs`, PR #17) were
+committed before the runs.
+
+| | Released, seed 0 | Bypass, seed 0 | Released, seed 1 | Bypass, seed 1 |
+|---|---:|---:|---:|---:|
+| Accuracy (chance 0.279) | 0.694 | **0.980** | 0.719 | **0.955** |
+| Far shift of the asked channel (never in training): answer follows | 0.211 | **0.968** | 0.230 | **0.738** |
+| Accuracy lost when only the asked channel's series is masked | 0.106 | **0.364** | 0.099 | **0.373** |
+| A1: attention on series tokens, trained vs untrained | 0.053 vs 0.177 | 0.066 vs 0.177 | 0.651 vs 0.118 | 0.167 vs 0.118 |
+| Main verdict (R1, R3, A1, A2) | fail (A1) | fail (A1) | pass | pass |
+| Fix checks (far shift ≥ 0.45, highest ≥ 0.45) | fail | **pass** | fail | **pass** |
+| Converged (loss fell by at most 0.02 over the last six tenths) | no (0.151) | no (0.243) | no (0.130) | no (0.311) |
+
+Paired per question, bypass against released, with 95% intervals. Both seeds say "works":
+
+| Seed | Far shift followed | Accuracy lost when the asked channel is masked | Verdict |
+|---|---|---|---|
+| 0 | +0.756 [+0.731, +0.780] | +0.259 [+0.237, +0.280] | works |
+| 1 | +0.508 [+0.478, +0.538] | +0.274 [+0.253, +0.295] | works |
+
+By the rules set before the runs:
+
+- **Seed 1 is left out.** Its released run neither reads the asked channel (0.099, below 0.10) nor
+  has converged.
+- **Two-seed verdict: too few seeds.** Seed 0 alone says **works**.
+- **Too short.** Released seed 0 reads the asked channel at 8 epochs but did not at 4 (0.018 →
+  0.106): **4 epochs were too short to show it**.
+- **Training loss as a sign of reading:** too few runs on one side.
+
+No run passed the convergence check, and the bypass runs' loss was still falling fastest. The plan
+also had more seeds, 16-epoch re-runs and DeepStack. It was cut to free the GPUs, each time before
+the result the change could affect. The results page lists the changes.
 
 **Operating-condition residual (fix 2).** Each token also carries the mean and std of its patch's
 residual against a small model that predicts every channel from the four flight-condition channels
