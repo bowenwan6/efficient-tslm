@@ -7,6 +7,8 @@
 
 ``compare`` works on any two evaluation folders with predictions.jsonl, attention_rows.jsonl and
 metrics.json (also those of scripts/evaluate_computed.py); ``--section`` picks the rules.
+``--section quant_runs`` compares a quantized evaluation (``--against``) with the same model
+unquantized (``--out``) and needs predictions.jsonl only.
 
 ``train`` keeps the initial weights (init.pt), the weights with the lowest loss on held-out
 training windows (best.pt) and the last ones. It stops by the rule in
@@ -30,6 +32,7 @@ from efficient_tslm.eval.attention import attention_report
 from efficient_tslm.eval.computed import (
     CONDITIONS,
     compare_arms,
+    compare_quantized,
     condition_samples,
     load_rules,
     run_conditions,
@@ -213,7 +216,10 @@ def main() -> None:
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     if args.command == "compare":
-        result = compare_arms(args.out, args.against, condition_channels=CONDITION_CHANNELS, section=args.section)
+        if args.section == "quant_runs":   # a quantized evaluation against the same model unquantized
+            result = compare_quantized(args.out, args.against, section=args.section)
+        else:
+            result = compare_arms(args.out, args.against, condition_channels=CONDITION_CHANNELS, section=args.section)
         (Path(args.against) / "comparison_with_A.json").write_text(json.dumps(result, indent=1) + "\n")
         print(json.dumps(result, indent=1))
     else:

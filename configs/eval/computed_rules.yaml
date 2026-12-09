@@ -156,3 +156,31 @@ mix_runs:
   # reference seed". Reported, not judged: accuracy with only the asked channels masked per type,
   # and how far the answer moves on a far shift.
   comparison_section: gpu_comparison
+
+# ---- Technique 3 on a model that reads the series. Added on 2026-12-09 (about 06:40 UTC), before
+# any quantized model was evaluated.
+# Question 2 of the proposal: how much accuracy does the fine-tuned model lose at 8 and 4 bits? On
+# November 18, quantizing the time-series tokens cost nothing down to 2 bits, but those models
+# answered without the series. The bypass arm of gpu_runs (seed 0) reads the series on these
+# questions, so the same compression can show a cost here.
+# Settings (scripts/evaluate_computed.py, conditions own and far, no attention checks; the
+# rounding is simulated, so these give accuracy, not memory or latency):
+#   w8           --weight-bits 8: LoRA merged into the decoder weights, one scale per output row
+#   w4g128       --weight-bits 4 --weight-group-size 128: one scale per 128 inputs
+#   t4           --token-bits 4 --token-quant series: the time-series tokens entering the LLM,
+#                ranges from the first 64 test questions
+#   t2           --token-bits 2 --token-quant series
+#   released_t2  the released arm of gpu_runs (seed 0) as t2: a model that reads the series less
+#   none         the bypass arm unquantized, run the same way: answers that change without any
+#                rounding (reported; every other setting is read against this floor)
+# Each is compared with the same model's evaluation in gpu_runs (same questions, batches and
+# order), paired per question. Prediction, not a rule: w8 and t4 lose nothing, w4g128 loses less
+# than 0.03, and t2 costs the bypass arm more than the released arm.
+quant_runs:
+  # loss = unquantized minus quantized accuracy on the questions with their own series, pooled,
+  # with its 95% paired bootstrap interval. "no loss": the whole interval is at or below
+  # loss_tolerance; "loss": the whole interval is above it; otherwise "unclear". Reported, not
+  # judged: the loss per type, the share of answers that change, and the change in far-shift
+  # follow (under token quantization a far shift can leave the calibrated range and saturate).
+  loss_tolerance: 0.01
+  shift_condition: far

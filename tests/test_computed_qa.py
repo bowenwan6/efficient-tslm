@@ -337,6 +337,36 @@ def test_arms_are_compared_per_question(tmp_path):
     assert nothing_learned["verdict"] == "unclear"
 
 
+def test_quantized_evaluation_is_judged_by_its_loss_against_the_same_model(tmp_path):
+    import json
+
+    from efficient_tslm.eval.computed import compare_quantized, load_rules
+
+    def write(name, wrong_own, far_follow):
+        d = tmp_path / name
+        d.mkdir()
+        with (d / "predictions.jsonl").open("w") as f:
+            for i in range(1000):
+                kind = ("level", "highest", "change")[i % 3]
+                f.write(json.dumps({"index": i, "condition": "own", "type": kind, "own_reference": "b", "reference": "b",
+                                    "prediction": "a" if i < wrong_own else "b"}) + "\n")
+            for i in range(0, 1000, 3):
+                f.write(json.dumps({"index": i, "condition": "far", "type": "level", "own_reference": "b", "reference": "d",
+                                    "prediction": "d" if i % 100 < far_follow * 100 else "b"}) + "\n")
+        return d
+
+    rules = load_rules()
+    ref = write("ref", 100, 0.5)
+    same = compare_quantized(ref, write("same", 100, 0.5), rules)
+    assert same["verdict"] == "no loss" and same["loss"]["point"] == 0 and same["answers_changed"] == 0
+    lost = compare_quantized(ref, write("lost", 250, 0.2), rules)
+    assert lost["verdict"] == "loss" and lost["loss"]["point"] == pytest.approx(0.15)
+    assert lost["answers_changed"] == pytest.approx(0.15) and lost["far_shift_follow"]["B_minus_A"] < 0
+    assert set(lost["accuracy_by_type"]) == {"level", "highest", "change"}
+    small = compare_quantized(ref, write("small", 110, 0.5), rules)
+    assert small["verdict"] == "unclear" and small["loss"]["low"] <= rules["quant_runs"]["loss_tolerance"] < small["loss"]["high"]
+
+
 def test_series_mask_cuts_every_path_from_the_series_to_the_answer(setup, standin):
     from efficient_tslm.eval import attention as att
 

@@ -150,6 +150,52 @@ def _paired(b: list[float], a: list[float], samples: int = 10000, seed: int = 0)
             "B_minus_A": round(float(diff.mean()), 4), "low": round(float(low), 4), "high": round(float(high), 4)}
 
 
+def compare_quantized(dir_ref: str | Path, dir_quant: str | Path, rules: dict | None = None,
+                      section: str = "quant_runs") -> dict:
+    """A quantized evaluation (B) against the unquantized evaluation of the same model (A), paired
+    per question: accuracy lost on the questions with their own series (pooled, and per type),
+    the share of answers that change, and the change in how often a far shift is followed.
+    Verdict on the pooled loss by ``loss_tolerance`` in ``section``. Needs predictions.jsonl only."""
+    rule = (rules or load_rules())[section]
+
+    def load(directory):
+        return [json.loads(line) for line in (Path(directory) / "predictions.jsonl").open()]
+
+    rec_a, rec_b = load(dir_ref), load(dir_quant)
+    own_a = {r["index"]: r for r in rec_a if r["condition"] == "own"}
+    own_b = {r["index"]: r for r in rec_b if r["condition"] == "own"}
+    common = sorted(set(own_a) & set(own_b))
+
+    def hit(r):
+        return float(r["prediction"] == r["reference"])
+
+    acc = _paired([hit(own_b[i]) for i in common], [hit(own_a[i]) for i in common])
+    out: dict = {"accuracy": acc, "accuracy_by_type": {
+        kind: _paired([hit(own_b[i]) for i in common if own_a[i]["type"] == kind],
+                      [hit(own_a[i]) for i in common if own_a[i]["type"] == kind])
+        for kind in sorted({own_a[i]["type"] for i in common})}}
+    out["answers_changed"] = round(float(np.mean([own_a[i]["prediction"] != own_b[i]["prediction"] for i in common])), 4)
+
+    def follows(records):
+        return {r["index"]: float(r["prediction"] == r["reference"]) for r in records
+                if r["condition"] == rule["shift_condition"] and r["reference"] != r["own_reference"]}
+
+    far_a, far_b = follows(rec_a), follows(rec_b)
+    shared = sorted(set(far_a) & set(far_b))
+    out["far_shift_follow"] = _paired([far_b[i] for i in shared], [far_a[i] for i in shared]) if shared else None
+    loss = {"point": round(-acc["B_minus_A"], 4) + 0.0, "low": round(-acc["high"], 4) + 0.0,
+            "high": round(-acc["low"], 4) + 0.0}   # + 0.0 turns -0.0 into 0.0
+    tolerance = rule["loss_tolerance"]
+    if loss["high"] <= tolerance:
+        verdict_, reason = "no loss", f"the whole interval of the loss is at or below {tolerance}"
+    elif loss["low"] > tolerance:
+        verdict_, reason = "loss", f"the whole interval of the loss is above {tolerance}"
+    else:
+        verdict_, reason = "unclear", f"the interval of the loss contains {tolerance}"
+    out["loss"], out["verdict"], out["reason"] = loss, verdict_, reason
+    return out
+
+
 def compare_arms(dir_a: str | Path, dir_b: str | Path, rules: dict | None = None, condition_channels: tuple[int, ...] = (),
                  section: str = "residual_experiment") -> dict:
     """Arm B against arm A on the same test questions, paired per question, by the rules in
