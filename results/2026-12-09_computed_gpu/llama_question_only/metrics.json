@@ -1,0 +1,56 @@
+{
+  "attention": null,
+  "checkpoint": "runs/gpu/question_only/20261209-014926_sp_computed_qa/checkpoint.pt",
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA H200",
+    "gpu_count": 1,
+    "gpu_memory_gib": 139.8,
+    "peft": "0.18.0",
+    "python": "3.12.3",
+    "time_utc": "2026-12-09T03:37:19+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.3"
+  },
+  "rules": {
+    "fix": {
+      "highest_above_chance": false,
+      "highest_accuracy": 0.249,
+      "shift_follow_rate": null,
+      "shift_follows": false
+    },
+    "main": {
+      "A1_attends_to_series": false,
+      "A2_answer_needs_series_attention": false,
+      "R1_question_only_at_chance": false,
+      "R3_follows_the_series": false,
+      "pass": false
+    }
+  },
+  "summary": {
+    "own": {
+      "change": {
+        "accuracy": 0.3379,
+        "chance": 0.3333,
+        "questions": 1172
+      },
+      "highest": {
+        "accuracy": 0.249,
+        "chance": 0.25,
+        "questions": 988
+      },
+      "level": {
+        "accuracy": 0.2529,
+        "chance": 0.25,
+        "questions": 1202
+      },
+      "pooled": {
+        "accuracy": 0.2814,
+        "chance": 0.2791,
+        "questions": 3362
+      }
+    }
+  },
+  "use_signal": false
+}
