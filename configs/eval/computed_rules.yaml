@@ -134,8 +134,9 @@ gpu_comparison:
   learned_margin: 0.10
   # verdict wording as in residual_experiment
 
-# ---- Two more Llama-3.2-1B arms. Added on 2026-12-09 (about 06:00 UTC), before either was trained.
+# ---- Three more Llama-3.2-1B arms. Added on 2026-12-09 (about 05:50 UTC), before any was trained.
 # Same questions, batch, 4 epochs, learning rates, final checkpoint and evaluation as gpu_runs.
+#   released_seed1  sp_computed_qa.yaml with train.seed=1: a replicate of the released arm
 #   bypass_seed1  sp_computed_qa_bypass.yaml with train.seed=1: a replicate of the bypass arm
 #   mix           sp_computed_qa_bypass_mix.yaml (seed 0): the bypass, and in half of the training
 #                 samples every channel the question does not ask about comes from another training
@@ -147,9 +148,9 @@ gpu_comparison:
 # channels costs more and the far shift is followed more often.
 mix_runs:
   mix_others_share: 0.5
-  # Replicate: "replicated" if gpu_comparison with A = released (seed 0), B = bypass_seed1 says
-  # "works". bypass_seed1 minus bypass (seed 0) is reported for every read-out, paired per
-  # question, as the seed-to-seed spread; no verdict.
+  # Replicate: "replicated" if gpu_comparison with A = released_seed1, B = bypass_seed1 says
+  # "works". Also reported: released (seed 0) against bypass_seed1, and seed 1 minus seed 0 of
+  # each arm for every read-out, paired per question, as the seed-to-seed spread (no verdict).
   # Mix: gpu_comparison with A = bypass (seed 0), B = mix. The same comparison against
   # bypass_seed1 is reported too; if the two verdicts differ, the result is "depends on the
   # reference seed". Reported, not judged: accuracy with only the asked channels masked per type,
