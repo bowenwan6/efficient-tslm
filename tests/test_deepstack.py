@@ -51,6 +51,19 @@ def test_deepstack_starts_identical_to_the_model_without_it(make_model):
     assert plain.generate_left_padded(batch(), max_new_tokens=3) == stacked.generate_left_padded(batch(), max_new_tokens=3)
 
 
+def test_deepstack_keeps_the_encoder_and_its_fast_path_unchanged(make_model):
+    plain, stacked = make_model(patch_size=4, seed=3, layers=3), make_model(patch_size=4, seed=3, layers=3)
+    stacked.enable_deepstack((1, 3))
+    plain.eval(), stacked.eval()
+    # no hooks on encoder layers: PyTorch skips its fused evaluation path for layers with hooks
+    assert not any(layer._forward_hooks or layer._forward_pre_hooks for layer in stacked.encoder.encoder.layers)
+    x = torch.randn(3, 40)
+    with torch.no_grad():
+        assert torch.equal(plain.encoder(x), stacked.encoder(x))
+        assert torch.equal(plain.pad_and_apply_batch(batch())[0], stacked.pad_and_apply_batch(batch())[0])
+    assert sorted(stacked._deep_features) == [1, 3]
+
+
 def test_deepstack_adds_at_series_positions_after_its_decoder_layer(make_model):
     model = make_model(patch_size=4, layers=3)
     model.enable_deepstack((1, 3))

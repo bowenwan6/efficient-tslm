@@ -278,12 +278,21 @@ class EfficientSoftPrompt(OpenTSLMSP):
             self.projector.deep = torch.nn.ModuleList(maps).to(self.device)
         self.deep_encoder_layers = tuple(int(j) for j in encoder_layers)
         self._deep_features, self._deep_batch, self._deep_active = {}, None, None
+        stack = self.encoder.encoder
 
-        def keep(j, module, args, out):
-            self._deep_features[j] = out
+        # The stack's own loop, keeping the outputs of the chosen layers. A forward hook on an encoder
+        # layer would turn off PyTorch's fused fast path in evaluation and change the numbers.
+        def forward(src, mask=None, src_key_padding_mask=None, is_causal=None):
+            if mask is not None or src_key_padding_mask is not None:
+                raise ValueError("DeepStack expects the encoder without masks, as OpenTSLM calls it")
+            out = src
+            for j, layer in enumerate(stack.layers):
+                out = layer(out, src_mask=None, is_causal=False, src_key_padding_mask=None)
+                if j in self.deep_encoder_layers:
+                    self._deep_features[j] = out
+            return stack.norm(out) if stack.norm is not None else out
 
-        for j in self.deep_encoder_layers:
-            layers[j].register_forward_hook(functools.partial(keep, j))
+        stack.forward = forward
         decoder = self._decoder()
         decoder.register_forward_pre_hook(self._place_deepstack, with_kwargs=True)
         for k in range(len(self.deep_encoder_layers)):
