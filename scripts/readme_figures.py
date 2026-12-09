@@ -12,6 +12,13 @@ Writes
     <signal-results>/figures/series_swap_{light,dark}.png   score lost when only the series is replaced
     <flow-results>/figures/attention_flow_{light,dark}.png     attention to the series tokens and the answer probe, per layer
     <flow-results>/figures/position_ablation_{light,dark}.png  token change with the position embedding started small
+    <results>/figures/memory_window_{light,dark}.png     peak memory on one engine window, one change at a time
+    <sparse-results>/figures/sparse_speedup_{light,dark}.png   channel mask against dense attention, H200 and A100
+    <long-results>/figures/fix1_epochs_{light,dark}.png  released encoder against the level bypass, 4 and 8 epochs
+
+    python scripts/readme_figures.py --only memory_window,sparse_speedup,fix1_epochs
+
+draws only the named figures.
 
 Memory values come from the memory_sweep CSVs in <results>/memory; when a run and an input were
 measured more than once, the latest CSV wins. Accuracy differences are paired over the same test
@@ -64,6 +71,7 @@ class Theme:
     box_edge: str
     tag_fill: str
     tag_ink: str
+    accent2: str  # a second series beside the accent (orange; direct labels carry the identity too)
 
 
 LIGHT = Theme(
@@ -71,12 +79,14 @@ LIGHT = Theme(
     axis="#d1d9e0", track="#eff2f5", accent="#2a78d6", neutral="#8c959f",
     ramp=("#86b6ef", "#5598e7", "#2a78d6", "#1c5cab", "#104281"),
     lane="#f6f8fa", lane_edge="#d1d9e0", box_edge="#818b98", tag_fill="#eaf2fc", tag_ink="#1c5cab",
+    accent2="#f47230",
 )
 DARK = Theme(
     name="dark", surface="#0d1117", ink="#f0f6fc", ink2="#9198a1", grid="#1f242c",
     axis="#3d444d", track="#161b22", accent="#3987e5", neutral="#6e7681",
     ramp=("#184f95", "#256abf", "#3987e5", "#6da7ec", "#9ec5f4"),
     lane="#151b23", lane_edge="#3d444d", box_edge="#656c76", tag_fill="#122440", tag_ink="#9ec5f4",
+    accent2="#e76624",
 )
 
 
@@ -207,6 +217,33 @@ LADDER = (
 
 def fig_memory_10cycle(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Path) -> None:
     rows = [(label, *measured(mem, run, TEN_CYCLE, exp)) for label, run, exp in LADDER]
+    final = float(rows[-1][2]["peak_reserved_gib"])
+    _memory_ladder(rows, gpu_gib, theme, out,
+                   f"10-cycle engine history (50,217 tokens): from out of memory to {final:.1f} GiB",
+                   "s / step", lambda ms: f"{ms / 1000:.1f}")
+
+
+WINDOW = 5_666  # tokens in one EngineMT window at 4 samples per token
+WINDOW_LADDER = (
+    ("Released OpenTSLM code", "released", False),
+    ("+ SDPA attention", "sdpa", False),
+    ("+ loss on answer tokens only", "sdpa_answer_logits", False),
+    ("+ gradient checkpointing", "sdpa_answer_logits_ckpt", False),
+    ("+ bf16 LoRA, encoder ckpt., tiled MLP", "bf16_lora_enc_ckpt_tiled_mlp", False),
+)
+
+
+def fig_memory_window(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Path) -> None:
+    rows = [(label, *measured(mem, run, WINDOW, exp)) for label, run, exp in WINDOW_LADDER]
+    gib = [float(r[2]["peak_reserved_gib"]) for r in rows]
+    _memory_ladder(rows, gpu_gib, theme, out,
+                   f"One engine window ({WINDOW:,} tokens): {gib[0]:.1f} → {gib[3]:.1f} GiB with three "
+                   f"changes, {gib[-1]:.1f} GiB with all",
+                   "ms / step", lambda ms: f"{ms:.0f}")
+
+
+def _memory_ladder(rows: list, gpu_gib: float, theme: Theme, out: Path, title: str, step_label: str,
+                   step_text) -> None:
     n, row_h, top, bottom = len(rows), 0.36, 1.2, 0.55
     fig = _figure(top + bottom + row_h * n, theme)
     ax = _axes(fig, theme, left=2.45, bottom=bottom, width=5.45, top=top)
@@ -226,7 +263,7 @@ def fig_memory_10cycle(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Pat
         ax.axvline(x, color=theme.ink2, lw=PX, zorder=2.5)
         ax.text(x, 1.02, name, transform=over, ha=ha, va="bottom", fontsize=8.5, color=theme.ink2)
     side = blended_transform_factory(ax.transAxes, ax.transData)
-    ax.text(1.035, 1.02, "s / step", transform=ax.transAxes, ha="left", va="bottom", fontsize=8.5,
+    ax.text(1.035, 1.02, step_label, transform=ax.transAxes, ha="left", va="bottom", fontsize=8.5,
             color=theme.ink2)
 
     for i, (_, status, row) in enumerate(rows):
@@ -246,11 +283,10 @@ def fig_memory_10cycle(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: Pat
         else:
             ax.text(gib + 1.8, i, label, ha="left", va="center", fontsize=9, color=theme.ink,
                     fontweight=weight, zorder=4, bbox=_mask(theme))
-        ax.text(1.035, i, f"{row['step_ms'] / 1000:.1f}", transform=side, ha="left", va="center",
+        ax.text(1.035, i, step_text(float(row["step_ms"])), transform=side, ha="left", va="center",
                 fontsize=9, color=theme.ink2)
 
-    final = float(rows[-1][2]["peak_reserved_gib"])
-    _title(fig, theme, f"10-cycle engine history (50,217 tokens): from out of memory to {final:.1f} GiB",
+    _title(fig, theme, title,
            "Peak GPU memory of one training step, OpenTSLM-SoftPrompt with Llama-3.2-1B and LoRA, batch 1, "
            "one H200.\nEach row adds one change to the row above.")
     _save(fig, out)
@@ -315,6 +351,149 @@ def fig_memory_vs_tokens(mem: pd.DataFrame, gpu_gib: float, theme: Theme, out: P
     _title(fig, theme, "Peak memory against input length",
            "EngineMT-shaped inputs (33 channels, 4 samples per token), batch 1, one H200. "
            "Each line adds one change to the line before.")
+    _save(fig, out)
+
+
+# --------------------------------------------------------------------------- sparse attention
+
+
+def _half_up(value: float, places: int) -> str:
+    """Round half up, as the tables in the results READMEs do (0.4875 -> 0.488)."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    return str(Decimal(repr(float(value))).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP))
+
+
+def load_sparse(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Kernel speed-up of the channel mask against SDPA, and step speed-up against dense, by tokens."""
+    kernel = pd.read_csv(sorted((folder / "kernel").glob("*_sparse_kernel.csv"))[-1])
+    kernel = kernel[(kernel["variant"] == "flex_channel") & (kernel["status"] == "ok")]
+    kernel = kernel[["tokens", "speedup_fwd_bwd_vs_sdpa"]].rename(columns={"speedup_fwd_bwd_vs_sdpa": "speedup"})
+    steps = pd.read_csv(sorted((folder / "steps").glob("*_steps.csv"))[-1])
+    steps = steps[steps["status"] == "ok"].pivot_table(index="total_tokens", columns="run", values="step_ms")
+    steps = pd.DataFrame({"tokens": steps.index, "speedup": (steps["dense"] / steps["channel"]).to_numpy()})
+    return kernel.sort_values("tokens"), steps.sort_values("tokens")
+
+
+def fig_sparse_speedup(h200: Path, a100: Path, theme: Theme, out: Path) -> None:
+    runs = (("H200", load_sparse(h200), theme.accent, "o"), ("A100", load_sparse(a100), theme.accent2, "s"))
+    fig = _figure(4.1, theme)
+    fw, fh = fig.get_size_inches()
+    panels = (
+        ("Attention kernel, forward + backward", "channel mask against SDPA (flash)", 0, 3.0,
+         "gate set before the runs: 3×"),
+        ("Whole training step", "channel mask against dense, same model and memory switches", 1, 1.8,
+         "rule set before the runs: 1.8×"),
+    )
+    left0, panel, gap = 0.7, 3.15, 1.2
+    for pi, (title, sub, which, rule, rule_text) in enumerate(panels):
+        left = left0 + pi * (panel + gap)
+        ax = _axes(fig, theme, left=left, bottom=0.6, width=panel, top=1.45)
+        ax.set_xlim(0, 58)
+        ax.set_ylim(0, 3.3)
+        ax.set_xticks([10, 20, 30, 40, 50], ["10K", "20K", "30K", "40K", "50K"])
+        ax.set_yticks([0, 1, 2, 3], ["0", "1×", "2×", "3×"])
+        ax.grid(axis="y", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.set_xlabel("tokens per input", color=theme.ink2, fontsize=8.5, labelpad=6)
+        ax.axhline(1.0, color=theme.ink2, lw=PX, zorder=1.5)
+        ax.text(1.2, 1.04, "dense attention", ha="left", va="bottom", fontsize=8, color=theme.ink2,
+                bbox=_mask(theme))
+        ax.axhline(rule, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=1.5)
+        ax.text(1.2, rule + 0.04, rule_text, ha="left", va="bottom", fontsize=8, color=theme.ink2,
+                bbox=_mask(theme))
+        fig.text(left / fw, 1 - 0.98 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold",
+                 color=theme.ink)
+        fig.text(left / fw, 1 - 1.0 / fh, sub, ha="left", va="top", fontsize=8.5, color=theme.ink2)
+        for name, frames, color, marker in runs:
+            frame = frames[which]
+            x, y = frame["tokens"].to_numpy() / 1000, frame["speedup"].to_numpy()
+            ax.plot(x, y, color=color, lw=2 * PX, solid_capstyle="round", zorder=3, marker=marker,
+                    ms=9 * PX, mfc=color, mec=theme.surface, mew=1.5 * PX)
+            ax.annotate(f"{name} {_half_up(y[-1], 2)}×", (x[-1], y[-1]), xytext=(7, 0), textcoords="offset points",
+                        ha="left", va="center", fontsize=8.5, color=theme.ink, zorder=10, bbox=_mask(theme))
+    _title(fig, theme, "Channel block-sparse attention pays off only on long inputs",
+           "Stage-3 prompts over a 10-cycle history, Llama-3.2-1B shape, bf16, batch 1. The mask keeps 21.7%, "
+           "8.6%, 5.9% and 5.2% of the 128 × 128 blocks.")
+    _save(fig, out)
+
+
+# --------------------------------------------------------------------------- fix 1 on computed questions
+
+FIX1_ROWS = (  # label, folder key, released run, bypass run
+    ("4 epochs, seed 0", "computed", "llama_released", "llama_bypass"),
+    ("4 epochs, seed 1", "replicate", "llama_released_seed1", "llama_bypass_seed1"),
+    ("8 epochs, seed 0", "long", "llama_released_seed0_e8", "llama_bypass_seed0_e8"),
+    ("8 epochs, seed 1", "long", "llama_released_seed1_e8", "llama_bypass_seed1_e8"),
+)
+
+
+def _computed_metrics(run: Path) -> tuple[float, float, float]:
+    """Accuracy, far shift followed, and the accuracy lost when only the asked channels are masked."""
+    summary = json.loads((run / "metrics.json").read_text())["summary"]
+    rows = [json.loads(line) for line in (run / "attention_rows.jsonl").read_text().splitlines() if line]
+    drop = (sum(r["correct"] for r in rows) - sum(r["correct_asked_series_masked"] for r in rows)) / len(rows)
+    return (float(summary["own"]["pooled"]["accuracy"]), float(summary["far"]["pooled"]["follows_new_series"]),
+            drop)
+
+
+def fig_fix1_epochs(folders: dict[str, Path], theme: Theme, out: Path) -> None:
+    data = [(label, _computed_metrics(folders[key] / a), _computed_metrics(folders[key] / b))
+            for label, key, a, b in FIX1_ROWS]
+    panels = (("Accuracy", 0, 1.0, 0.279, "chance 0.279"),
+              ("Far shift followed", 1, 1.0, 0.45, "fix check 0.45"),
+              ("Cost of masking the asked channel", 2, 0.5, 0.10, "reads: 0.10"))
+    ys = (0, 1, 2.45, 3.45)
+    fig = _figure(3.95, theme)
+    fw, fh = fig.get_size_inches()
+    left0, panel, gap = 1.55, 2.0, 0.45
+    for pi, (title, which, xmax, ref, ref_text) in enumerate(panels):
+        left = left0 + pi * (panel + gap)
+        ax = _axes(fig, theme, left=left, bottom=0.78, width=panel, top=1.38)
+        ax.set_xlim(0, xmax)
+        ax.set_ylim(ys[-1] + 0.6, -0.75)
+        ax.spines["left"].set_visible(False)
+        ticks = [0, xmax / 2, xmax]
+        ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+        ax.grid(axis="x", color=theme.grid, lw=PX)
+        ax.set_axisbelow(True)
+        ax.set_yticks(ys)
+        if pi == 0:
+            ax.set_yticklabels([row[0] for row in data])
+            ax.tick_params(axis="y", labelsize=9, labelcolor=theme.ink, pad=8)
+        else:
+            ax.set_yticklabels([])
+        ax.axvline(ref, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=1.5)
+        ax.text(ref, -0.62, ref_text, ha="center", va="center", fontsize=7.8, color=theme.ink2,
+                bbox=_mask(theme))
+        fig.text(left / fw, 1 - 1.05 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold",
+                 color=theme.ink)
+        for y, (_, released, bypass) in zip(ys, data):
+            a, b = released[which], bypass[which]
+            ax.plot([a, b], [y, y], color=theme.axis, lw=3 * PX, solid_capstyle="round", zorder=2)
+            for value, color, marker, other in ((a, theme.accent2, "o", b), (b, theme.accent, "D", a)):
+                ax.plot([value], [y], ls="none", marker=marker, ms=(9 if marker == "o" else 8) * PX, mfc=color,
+                        mec=theme.surface, mew=1.5 * PX, zorder=4)
+                if value > other and value > 0.9 * xmax:  # no room on the right: above the marker
+                    ha, va, offset = "center", "bottom", (0, 5)
+                else:
+                    ha, va, offset = ("right", "center", (-6, 0)) if value <= other else ("left", "center", (6, 0))
+                ax.annotate(_half_up(value, 3), (value, y), xytext=offset, textcoords="offset points", ha=ha,
+                            va=va, fontsize=7.8, color=theme.ink2, zorder=5, bbox=_mask(theme))
+    handles = [Line2D([], [], ls="none", marker="o", ms=9 * PX, mfc=theme.accent2, mec=theme.accent2,
+                      label="encoder as released"),
+               Line2D([], [], ls="none", marker="D", ms=8 * PX, mfc=theme.accent, mec=theme.accent,
+                      label="+ level bypass (fix 1)")]
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(1 - 0.25 / fw, 1 - 0.2 / fh), ncol=2,
+               frameon=False, fontsize=8.8, labelcolor=theme.ink, handletextpad=0.4, columnspacing=1.4,
+               borderaxespad=0)
+    _title(fig, theme, "Level bypass on Llama-3.2-1B, computed questions",
+           "3,362 test questions from engines not seen in training. Each row is one pair of runs with the same "
+           "seed.")
+    fig.text(0.25 / fw, 0.12 / fh,
+             "By the rules set before the 8-epoch runs only seed 0 counts: seed 1's released run neither reads "
+             "the asked channel nor has converged. No run converged.", ha="left", va="bottom", fontsize=8,
+             color=theme.ink2)
     _save(fig, out)
 
 
@@ -706,31 +885,59 @@ def main() -> None:
     ap.add_argument("--starter-results", default="results/2026-11-10_h200")
     ap.add_argument("--signal-results", default="results/2026-11-11_h200")
     ap.add_argument("--flow-results", default="results/2026-11-18_h200")
+    ap.add_argument("--sparse-results", default="results/2026-12-09_h200_sparse")
+    ap.add_argument("--a100-sparse-results", default="results/2026-12-07_a100/performance")
+    ap.add_argument("--computed-results", default="results/2026-12-09_computed_gpu")
+    ap.add_argument("--replicate-results", default="results/2026-12-09_replicate_mix")
+    ap.add_argument("--long-results", default="results/2026-12-09_long_runs")
+    ap.add_argument("--only", default="", help="comma-separated figure names (default: all)")
     args = ap.parse_args()
     results, assets = ROOT / args.results, ROOT / args.assets
+    only = {name for name in args.only.split(",") if name}
+    want = lambda name: not only or name in only  # noqa: E731
     _style()
 
     mem, gpu_gib = load_memory(results)
-    effects = paired_effects(results / "train")
-    for ci, (title, _, _, _) in enumerate(COMPARISONS):
-        for stage, name, _ in STAGES:
-            mean, lo, hi = effects[ci, stage]
-            print(f"{title:20s} {name:13s} {mean:+5.1f} [{lo:+5.1f}, {hi:+5.1f}]")
+    if want("accuracy_effects"):
+        effects = paired_effects(results / "train")
+        for ci, (title, _, _, _) in enumerate(COMPARISONS):
+            for stage, name, _ in STAGES:
+                mean, lo, hi = effects[ci, stage]
+                print(f"{title:20s} {name:13s} {mean:+5.1f} [{lo:+5.1f}, {hi:+5.1f}]")
     icon = plt.imread(assets / "logos" / "sglang.png")
+    sparse, long_runs = ROOT / args.sparse_results, ROOT / args.long_results
+    fix1 = {"computed": ROOT / args.computed_results, "replicate": ROOT / args.replicate_results,
+            "long": long_runs}
 
     for theme in (LIGHT, DARK):
-        fig_pipeline(icon, theme, assets / f"pipeline_{theme.name}.png")
-        fig_memory_10cycle(mem, gpu_gib, theme, results / "figures" / f"memory_10cycle_{theme.name}.png")
-        fig_memory_vs_tokens(mem, gpu_gib, theme, results / "figures" / f"memory_vs_tokens_{theme.name}.png")
-        fig_accuracy_effects(effects, theme, results / "figures" / f"accuracy_effects_{theme.name}.png")
+        if want("pipeline"):
+            fig_pipeline(icon, theme, assets / f"pipeline_{theme.name}.png")
+        if want("memory_10cycle"):
+            fig_memory_10cycle(mem, gpu_gib, theme, results / "figures" / f"memory_10cycle_{theme.name}.png")
+        if want("memory_window"):
+            fig_memory_window(mem, gpu_gib, theme, results / "figures" / f"memory_window_{theme.name}.png")
+        if want("memory_vs_tokens"):
+            fig_memory_vs_tokens(mem, gpu_gib, theme, results / "figures" / f"memory_vs_tokens_{theme.name}.png")
+        if want("accuracy_effects"):
+            fig_accuracy_effects(effects, theme, results / "figures" / f"accuracy_effects_{theme.name}.png")
         signal, starter = ROOT / args.signal_results, ROOT / args.starter_results
         if (signal / "train").is_dir():
-            fig_token_change(signal, theme, signal / "figures" / f"token_change_{theme.name}.png")
-            fig_series_swap(starter, signal, theme, signal / "figures" / f"series_swap_{theme.name}.png")
+            if want("token_change"):
+                fig_token_change(signal, theme, signal / "figures" / f"token_change_{theme.name}.png")
+            if want("series_swap"):
+                fig_series_swap(starter, signal, theme, signal / "figures" / f"series_swap_{theme.name}.png")
         flow = ROOT / args.flow_results
         if (flow / "flow").is_dir():
-            fig_attention_flow(flow, theme, flow / "figures" / f"attention_flow_{theme.name}.png")
-            fig_position_ablation(signal, flow, theme, flow / "figures" / f"position_ablation_{theme.name}.png")
+            if want("attention_flow"):
+                fig_attention_flow(flow, theme, flow / "figures" / f"attention_flow_{theme.name}.png")
+            if want("position_ablation"):
+                fig_position_ablation(signal, flow, theme,
+                                      flow / "figures" / f"position_ablation_{theme.name}.png")
+        if want("sparse_speedup") and (sparse / "kernel").is_dir():
+            fig_sparse_speedup(sparse, ROOT / args.a100_sparse_results, theme,
+                               sparse / "figures" / f"sparse_speedup_{theme.name}.png")
+        if want("fix1_epochs") and long_runs.is_dir():
+            fig_fix1_epochs(fix1, theme, long_runs / "figures" / f"fix1_epochs_{theme.name}.png")
 
 
 if __name__ == "__main__":
