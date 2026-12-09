@@ -207,3 +207,35 @@ rotation_precheck:
   #   link: questions whose answer does not follow the shift have a higher median shifted ratio
   #         than those whose answer follows; the 95% bootstrap interval of the difference is above 0.
   scale_factor: 1.5
+
+# ---- Runs after the node's second GPU is free. Added on 2026-12-09 (about 07:40 UTC), before any
+# of these arms was trained and before any result of mix_runs was read.
+# Same questions, batch, 4 epochs, learning rates, final checkpoint and evaluation as gpu_runs; one
+# arm per GPU at a time.
+#   released_seed2   sp_computed_qa.yaml with train.seed=2
+#   bypass_seed2     sp_computed_qa_bypass.yaml with train.seed=2
+#   deepstack        sp_computed_qa_bypass_deepstack.yaml (seed 0): the bypass arm plus DeepStack
+#                    (encoder layers 1, 3, 5 added at the time-series positions after decoder layers
+#                    0, 1, 2; linear maps start at zero, so it starts as the bypass arm of its seed)
+#   deepstack_seed1  the same with train.seed=1
+#   mix_seed1        sp_computed_qa_bypass_mix.yaml with train.seed=1, only if the mix verdict of
+#                    mix_runs is "works" or "depends on the reference seed"
+# Order: released_seed2 with bypass_seed2, then deepstack with deepstack_seed1, then mix_seed1.
+# An arm that cannot finish its evaluation before the node is due back is not started.
+# The rotation-bypass arm is not trained: rotation_precheck failed its scale check.
+# Verdicts:
+#   Replicate: gpu_comparison with A = released_seed2, B = bypass_seed2. "Replicated in three seeds"
+#     if the comparisons of seeds 0, 1 and 2 all say "works". Also reported, no verdict: the mean and
+#     range over the three seeds of each arm's accuracy, far-shift follow rate and mask drop.
+#   DeepStack: gpu_comparison with A = the bypass arm of the same seed, B = deepstack (seeds 0 and
+#     1). "Helps" if both say "works", "does not help" if both say "does not work", otherwise
+#     "unclear". Reported, not judged: training samples per second against the bypass arm of the
+#     same seed, and the parameters added.
+#   Mix, seed 1: gpu_comparison with A = bypass_seed1, B = mix_seed1, read with the seed-0 verdict
+#     as in mix_runs ("depends on the reference seed" if they differ).
+# Prediction, not a rule: DeepStack is "unclear" or "does not help". The bypass already gives the
+# level, which is what most of these questions ask, and DeepStack adds encoder features the input
+# tokens carry already.
+deepstack_runs:
+  comparison_section: gpu_comparison
+  deepstack_encoder_layers: [1, 3, 5]
