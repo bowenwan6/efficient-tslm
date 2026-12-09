@@ -157,7 +157,7 @@ mix_runs:
   # and how far the answer moves on a far shift.
   comparison_section: gpu_comparison
 
-# ---- Technique 3 on a model that reads the series. Added on 2026-12-09 (about 06:40 UTC), before
+# ---- Technique 3 on a model that reads the series. Added on 2026-12-09 (about 06:05 UTC), before
 # any quantized model was evaluated.
 # Question 2 of the proposal: how much accuracy does the fine-tuned model lose at 8 and 4 bits? On
 # November 18, quantizing the time-series tokens cost nothing down to 2 bits, but those models
@@ -176,7 +176,7 @@ mix_runs:
 # Each is compared with the same model's evaluation in gpu_runs (same questions, batches and
 # order), paired per question. Prediction, not a rule: w8 and t4 lose nothing, w4g128 loses less
 # than 0.03, and t2 costs the bypass arm more than the released arm.
-# Added at about 06:20 UTC, before these three were evaluated and before any result of the settings
+# Added at about 06:10 UTC, before these three were evaluated and before any result of the settings
 # above was read: all tokens entering the LLM, text embeddings included, with one scale for series
 # and text (s) or separate scales (sep). Question 2 asks whether time-series tokens need their own
 # scales, as image tokens do in vision-language models.
