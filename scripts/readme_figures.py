@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""Draw the README figures, each in a light and a dark version.
+"""Draw the README figures (charts of measured results), each in a light and a dark version.
+The diagrams in assets/diagrams are drawn by scripts/readme_diagrams.py.
 
     python scripts/readme_figures.py --results results/2026-11-08_h200
 
 Writes
-    assets/pipeline_{light,dark}.png                     the project pipeline
     <results>/figures/memory_10cycle_{light,dark}.png    peak memory on a 10-cycle input, one change at a time
     <results>/figures/memory_vs_tokens_{light,dark}.png  peak memory against tokens per input
     <results>/figures/accuracy_effects_{light,dark}.png  paired accuracy differences with 95% intervals
@@ -14,9 +14,9 @@ Writes
     <flow-results>/figures/position_ablation_{light,dark}.png  token change with the position embedding started small
     <results>/figures/memory_window_{light,dark}.png     peak memory on one engine window, one change at a time
     <sparse-results>/figures/sparse_speedup_{light,dark}.png   channel mask against dense attention, H200 and A100
-    <long-results>/figures/fix1_epochs_{light,dark}.png  released encoder against the level bypass, 4 and 8 epochs
+    <long-results>/figures/fix1_bypass_{light,dark}.png  released encoder against the level bypass, 8 epochs, seeds 0 and 1
 
-    python scripts/readme_figures.py --only memory_window,sparse_speedup,fix1_epochs
+    python scripts/readme_figures.py --only memory_window,sparse_speedup,fix1_bypass
 
 draws only the named figures.
 
@@ -40,7 +40,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, PathPatch  # noqa: E402
+from matplotlib.patches import Patch, PathPatch  # noqa: E402
 from matplotlib.path import Path as MplPath  # noqa: E402
 from matplotlib.transforms import blended_transform_factory  # noqa: E402
 from rouge_score import rouge_scorer  # noqa: E402
@@ -420,11 +420,15 @@ def fig_sparse_speedup(h200: Path, a100: Path, theme: Theme, out: Path) -> None:
 
 # --------------------------------------------------------------------------- fix 1 on computed questions
 
-FIX1_ROWS = (  # label, folder key, released run, bypass run
-    ("4 epochs, seed 0", "computed", "llama_released", "llama_bypass"),
-    ("4 epochs, seed 1", "replicate", "llama_released_seed1", "llama_bypass_seed1"),
-    ("8 epochs, seed 0", "long", "llama_released_seed0_e8", "llama_bypass_seed0_e8"),
-    ("8 epochs, seed 1", "long", "llama_released_seed1_e8", "llama_bypass_seed1_e8"),
+FIX1_SEEDS = (  # label, released run, bypass run; 8 epochs each, in results/2026-12-09_long_runs
+    ("seed 0", "llama_released_seed0_e8", "llama_bypass_seed0_e8"),
+    ("seed 1", "llama_released_seed1_e8", "llama_bypass_seed1_e8"),
+)
+FIX1_PANELS = (  # title, what is measured, metric index, reference value, reference label
+    ("Answers right", "accuracy on all test questions", 0, 0.279, "chance\n0.279"),
+    ("Follows a shift never seen in training", "the asked channel is moved further than in\ntraining; "
+     "share of answers that move with it", 1, 0.45, "pass line\n0.45"),
+    ("Relies on the asked channel", "accuracy lost when only that channel\nis masked", 2, 0.10, "reads\n0.10"),
 )
 
 
@@ -437,64 +441,79 @@ def _computed_metrics(run: Path) -> tuple[float, float, float]:
             drop)
 
 
-def fig_fix1_epochs(folders: dict[str, Path], theme: Theme, out: Path) -> None:
-    data = [(label, _computed_metrics(folders[key] / a), _computed_metrics(folders[key] / b))
-            for label, key, a, b in FIX1_ROWS]
-    panels = (("Accuracy", 0, 1.0, 0.279, "chance 0.279"),
-              ("Far shift followed", 1, 1.0, 0.45, "fix check 0.45"),
-              ("Cost of masking the asked channel", 2, 0.5, 0.10, "reads: 0.10"))
-    ys = (0, 1, 2.45, 3.45)
-    fig = _figure(3.95, theme)
+def _vbar(ax, x: float, width: float, height: float, color: str, radius_px: float = 4, zorder: float = 3) -> None:
+    """A vertical bar from y = 0: square at the baseline, rounded at the data end."""
+    box = ax.get_window_extent()
+    (x0, x1), (y0, y1) = ax.get_xlim(), ax.get_ylim()
+    page = ax.figure.dpi / 100
+    per_x = (x1 - x0) / box.width * page
+    per_y = abs(y1 - y0) / box.height * page
+    rx, ry = min(radius_px * per_x, width / 2), min(radius_px * per_y, height / 2)
+    lo, hi = x - width / 2, x + width / 2
+    verts = [(lo, 0), (lo, height - ry), (lo, height), (lo + rx, height), (hi - rx, height), (hi, height),
+             (hi, height - ry), (hi, 0), (lo, 0)]
+    codes = [MplPath.MOVETO, MplPath.LINETO, MplPath.CURVE3, MplPath.CURVE3, MplPath.LINETO,
+             MplPath.CURVE3, MplPath.CURVE3, MplPath.LINETO, MplPath.CLOSEPOLY]
+    ax.add_patch(PathPatch(MplPath(verts, codes), facecolor=color, edgecolor="none", zorder=zorder))
+
+
+def fig_fix1_bypass(long_runs: Path, theme: Theme, out: Path) -> None:
+    """The released encoder against the level bypass, 8 epochs, both seeds: one panel per question."""
+    data = [(label, _computed_metrics(long_runs / a), _computed_metrics(long_runs / b)) for label, a, b in FIX1_SEEDS]
+    fig = _figure(4.9, theme)
     fw, fh = fig.get_size_inches()
-    left0, panel, gap = 1.55, 2.0, 0.45
-    for pi, (title, which, xmax, ref, ref_text) in enumerate(panels):
+    left0, panel, gap, top, bottom = 0.55, 2.2, 0.6, 2.2, 0.78
+    bar, half = 0.34, 0.19  # bar width and the distance of each bar from its group's centre
+    colors = (theme.neutral, theme.accent2)
+    for pi, (title, sub, which, ref, ref_text) in enumerate(FIX1_PANELS):
         left = left0 + pi * (panel + gap)
-        ax = _axes(fig, theme, left=left, bottom=0.78, width=panel, top=1.38)
-        ax.set_xlim(0, xmax)
-        ax.set_ylim(ys[-1] + 0.6, -0.75)
-        ax.spines["left"].set_visible(False)
-        ticks = [0, xmax / 2, xmax]
-        ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
-        ax.grid(axis="x", color=theme.grid, lw=PX)
+        ax = _axes(fig, theme, left=left, bottom=bottom, width=panel, top=top)
+        ax.set_xlim(-0.6, 1.6)
+        ax.set_ylim(0, 1.2)
+        ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "0.25", "0.5", "0.75", "1"] if pi == 0 else [])
+        ax.set_xticks([0, 1], [label for label, _, _ in data])
+        ax.tick_params(axis="x", labelsize=9, labelcolor=theme.ink)
+        ax.grid(axis="y", color=theme.grid, lw=PX)
         ax.set_axisbelow(True)
-        ax.set_yticks(ys)
-        if pi == 0:
-            ax.set_yticklabels([row[0] for row in data])
-            ax.tick_params(axis="y", labelsize=9, labelcolor=theme.ink, pad=8)
-        else:
-            ax.set_yticklabels([])
-        ax.axvline(ref, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=1.5)
-        ax.text(ref, -0.62, ref_text, ha="center", va="center", fontsize=7.8, color=theme.ink2,
-                bbox=_mask(theme))
-        fig.text(left / fw, 1 - 1.05 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold",
+        if pi:
+            ax.spines["left"].set_visible(False)
+        per_in = 1.2 / (fh - top - bottom)  # data units per inch on the y axis
+        ax.axhline(ref, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=1.5)
+        ax.annotate(ref_text, (1, ref), xycoords=("axes fraction", "data"), xytext=(5, 0), textcoords="offset points",
+                    ha="left", va="center", fontsize=7.6, color=theme.ink2, linespacing=1.15)
+        fig.text(left / fw, 1 - 1.5 / fh, title, ha="left", va="bottom", fontsize=9.5, fontweight="bold",
                  color=theme.ink)
-        for y, (_, released, bypass) in zip(ys, data):
+        fig.text(left / fw, 1 - 1.56 / fh, sub, ha="left", va="top", fontsize=8.2, color=theme.ink2,
+                 linespacing=1.35)
+        for gi, (_, released, bypass) in enumerate(data):
             a, b = released[which], bypass[which]
-            ax.plot([a, b], [y, y], color=theme.axis, lw=3 * PX, solid_capstyle="round", zorder=2)
-            for value, color, marker, other in ((a, theme.accent2, "o", b), (b, theme.accent, "D", a)):
-                ax.plot([value], [y], ls="none", marker=marker, ms=(9 if marker == "o" else 8) * PX, mfc=color,
-                        mec=theme.surface, mew=1.5 * PX, zorder=4)
-                if value > other and value > 0.9 * xmax:  # no room on the right: above the marker
-                    ha, va, offset = "center", "bottom", (0, 5)
-                else:
-                    ha, va, offset = ("right", "center", (-6, 0)) if value <= other else ("left", "center", (6, 0))
-                ax.annotate(_half_up(value, 3), (value, y), xytext=offset, textcoords="offset points", ha=ha,
-                            va=va, fontsize=7.8, color=theme.ink2, zorder=5, bbox=_mask(theme))
-    handles = [Line2D([], [], ls="none", marker="o", ms=9 * PX, mfc=theme.accent2, mec=theme.accent2,
-                      label="encoder as released"),
-               Line2D([], [], ls="none", marker="D", ms=8 * PX, mfc=theme.accent, mec=theme.accent,
-                      label="+ level bypass (fix 1)")]
-    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(1 - 0.25 / fw, 1 - 0.2 / fh), ncol=2,
-               frameon=False, fontsize=8.8, labelcolor=theme.ink, handletextpad=0.4, columnspacing=1.4,
-               borderaxespad=0)
-    _title(fig, theme, "Level bypass on Llama-3.2-1B, computed questions",
-           "3,362 test questions from engines not seen in training. Each row is one pair of runs with the same "
-           "seed.")
+            for value, color, x in ((a, colors[0], gi - half), (b, colors[1], gi + half)):
+                _vbar(ax, x, bar, value, color)
+                ax.annotate(_half_up(value, 3), (x, value), xytext=(0, 3), textcoords="offset points", ha="center",
+                            va="bottom", fontsize=8, color=theme.ink, zorder=5)
+            yb = max(a, b) + 0.24 * per_in  # bracket above the taller label
+            tick = 0.05 * per_in
+            ax.plot([gi - half, gi - half, gi + half, gi + half], [yb - tick, yb, yb, yb - tick], color=theme.ink2,
+                    lw=PX, solid_joinstyle="miter", zorder=4)
+            ax.text(gi, yb + 0.04 * per_in, _signed_diff(b - a), ha="center", va="bottom", fontsize=8.2,
+                    fontweight="bold", color=theme.ink, zorder=5)
+    handles = [Patch(facecolor=colors[0], edgecolor="none", label="encoder as released"),
+               Patch(facecolor=colors[1], edgecolor="none", label="+ level bypass (fix 1)")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.25 / fw, 1 - 0.98 / fh), ncol=2, frameon=False,
+               fontsize=8.8, labelcolor=theme.ink, handlelength=1.1, handleheight=1.1, handletextpad=0.5,
+               columnspacing=1.6, borderaxespad=0)
+    _title(fig, theme, "Fix 1: the same model trained with and without the level bypass",
+           "Llama-3.2-1B with LoRA, 8 epochs on computed questions; 3,362 test questions from engines not seen "
+           "in training.\nEach pair of runs shares its seed, data and steps: only the bypass differs.")
     fig.text(0.25 / fw, 0.12 / fh,
-             "By the rules set before the 8-epoch runs only seed 0 counts: seed 1's released run neither reads "
-             "the asked channel nor has converged. No run converged.", ha="left", va="bottom", fontsize=8,
-             color=theme.ink2)
+             "By the rules set before the runs only seed 0 counts: seed 1's released run neither reads the asked "
+             "channel nor has converged.\nNo run passed the convergence check. Numbers: results/2026-12-09_long_runs.",
+             ha="left", va="bottom", fontsize=8, color=theme.ink2, linespacing=1.4)
     _save(fig, out)
+
+
+def _signed_diff(value: float) -> str:
+    return ("+" if value >= 0 else "\u2212") + _half_up(abs(value), 2)
 
 
 # --------------------------------------------------------------------------- accuracy
@@ -787,112 +806,21 @@ def fig_position_ablation(baseline: Path, results: Path, theme: Theme, out: Path
     _save(fig, out)
 
 
-# --------------------------------------------------------------------------- pipeline
-
-
-def fig_pipeline(icon: np.ndarray, theme: Theme, out: Path) -> None:
-    x_min, x_max, y_min, y_max = -0.1, 17.86, -2.66, 0.09
-    fig = _figure((y_max - y_min) * WIDTH / (x_max - x_min), theme)
-    ax = fig.add_axes((0, 0, 1, 1))
-    ax.set_xlim(x_min, x_max)
-    ax.set_ylim(y_min, y_max)
-    ax.axis("off")
-    renderer = fig.canvas.get_renderer()
-    units_per_px = (x_max - x_min) / ax.get_window_extent().width
-    bw, bh, th = 3.45, 0.76, 0.35
-    cols = (2.45, 6.33, 10.21, 14.09)
-
-    def fit(text, width):
-        """Shrink a label until it fits `width` (data units) with a small margin."""
-        while text.get_window_extent(renderer).width * units_per_px > width - 0.22 and text.get_fontsize() > 7:
-            text.set_fontsize(text.get_fontsize() - 0.2)
-        return text
-
-    def rect(x, y_top, w, h, fill, edge, lw=1.0, dashed=False, radius=0.07, z=2):
-        ax.add_patch(FancyBboxPatch((x, y_top - h), w, h, boxstyle=f"round,pad=0,rounding_size={radius}",
-                                    facecolor=fill, edgecolor=edge, lw=lw * PX, ls=(0, (4, 3)) if dashed else "-",
-                                    zorder=z))
-
-    def node(x, y_top, title, sub, kind="base", logo=None):
-        fill = theme.tag_fill if kind == "change" else theme.surface
-        edge = theme.accent if kind == "change" else theme.box_edge
-        rect(x, y_top, bw, bh, fill, edge, dashed=kind == "estimate")
-        cx = x + bw / 2
-        title_color = theme.tag_ink if kind == "change" else theme.ink
-        t = ax.text(cx, y_top - 0.27, title, ha="center", va="center", fontsize=9.6, fontweight="bold",
-                    color=title_color, zorder=4)
-        fit(ax.text(cx, y_top - 0.555, sub, ha="center", va="center", fontsize=8.6, color=theme.ink2,
-                    zorder=4), bw)
-        size, pad = 0.40, 0.09
-        fit(t, bw - (size + pad if logo is not None else 0))
-        if logo is not None:  # logo before the title, centered as a group
-            text_w = t.get_window_extent(renderer).width * units_per_px
-            start = cx - (size + pad + text_w) / 2
-            t.set_ha("left")
-            t.set_x(start + size + pad)
-            yc = y_top - 0.265
-            ax.imshow(logo, extent=(start, start + size, yc - size / 2, yc + size / 2), aspect="auto",
-                      interpolation="antialiased", zorder=5)
-
-    def tag(x, y_top, text):
-        rect(x, y_top, bw, th, theme.tag_fill, theme.accent, radius=0.06)
-        fit(ax.text(x + bw / 2, y_top - th / 2, text, ha="center", va="center", fontsize=8.6,
-                    color=theme.tag_ink, zorder=4), bw)
-
-    def arrow(a, b):
-        ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=9, lw=PX * 1.2,
-                                     color=theme.ink2, shrinkA=0, shrinkB=0, zorder=3))
-
-    def lane(y_top, y_bottom, name, sub):
-        rect(0, y_top, 17.76, y_top - y_bottom, theme.lane, theme.lane_edge, radius=0.1, z=1)
-        yc = (y_top + y_bottom) / 2
-        ax.text(0.16, yc + 0.13, name, ha="left", va="center", fontsize=10, fontweight="bold", color=theme.ink)
-        ax.text(0.16, yc - 0.17, sub, ha="left", va="center", fontsize=8.6, color=theme.ink2)
-
-    lane(0, -1.33, "Q1. Fine-tune", "on one 24 GB GPU")
-    node(cols[0], -0.09, "Window + question", "600 steps × 33 channels")
-    node(cols[1], -0.09, "Encoder", "4 samples → 1 token")
-    node(cols[2], -0.09, "Llama-3.2-1B + LoRA", "4,950 tokens + question")
-    node(cols[3], -0.09, "Loss", "logits at every position")
-    tag(cols[0], -0.89, "Clean train/test split")
-    tag(cols[1], -0.89, "T2: 60 samples/token, ± wavelet")
-    tag(cols[2], -0.89, "T1: SDPA, checkpointing, tiling")
-    tag(cols[3], -0.89, "T1: loss on answer tokens")
-    for a, b in zip(cols, cols[1:]):
-        arrow((a + bw, -0.47), (b, -0.47))
-
-    handover = cols[0] + bw / 2
-    arrow((handover, -1.33), (handover, -1.72))
-    ax.text(handover + 0.09, -1.5, "fine-tuned weights", ha="left", va="center", fontsize=8.6, color=theme.ink2)
-
-    lane(-1.63, -2.57, "Q2. Quantize", "for the edge")
-    node(cols[0], -1.72, "Fine-tuned model", "16-bit weights")
-    node(cols[1], -1.72, "T3: Quantize", "8-bit or 4-bit", kind="change")
-    node(cols[2], -1.72, "SGLang on the L4", "accuracy, memory, latency", logo=icon)
-    node(cols[3], -1.72, "Jetson Orin estimate", "4-bit model only", kind="estimate")
-    for a, b in zip(cols, cols[1:]):
-        arrow((a + bw, -2.10), (b, -2.10))
-    _save(fig, out)
-
-
 # --------------------------------------------------------------------------- main
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default="results/2026-11-08_h200")
-    ap.add_argument("--assets", default="assets")
     ap.add_argument("--starter-results", default="results/2026-11-10_h200")
     ap.add_argument("--signal-results", default="results/2026-11-11_h200")
     ap.add_argument("--flow-results", default="results/2026-11-18_h200")
     ap.add_argument("--sparse-results", default="results/2026-12-09_h200_sparse")
     ap.add_argument("--a100-sparse-results", default="results/2026-12-07_a100/performance")
-    ap.add_argument("--computed-results", default="results/2026-12-09_computed_gpu")
-    ap.add_argument("--replicate-results", default="results/2026-12-09_replicate_mix")
     ap.add_argument("--long-results", default="results/2026-12-09_long_runs")
     ap.add_argument("--only", default="", help="comma-separated figure names (default: all)")
     args = ap.parse_args()
-    results, assets = ROOT / args.results, ROOT / args.assets
+    results = ROOT / args.results
     only = {name for name in args.only.split(",") if name}
     want = lambda name: not only or name in only  # noqa: E731
     _style()
@@ -904,14 +832,9 @@ def main() -> None:
             for stage, name, _ in STAGES:
                 mean, lo, hi = effects[ci, stage]
                 print(f"{title:20s} {name:13s} {mean:+5.1f} [{lo:+5.1f}, {hi:+5.1f}]")
-    icon = plt.imread(assets / "logos" / "sglang.png")
     sparse, long_runs = ROOT / args.sparse_results, ROOT / args.long_results
-    fix1 = {"computed": ROOT / args.computed_results, "replicate": ROOT / args.replicate_results,
-            "long": long_runs}
 
     for theme in (LIGHT, DARK):
-        if want("pipeline"):
-            fig_pipeline(icon, theme, assets / f"pipeline_{theme.name}.png")
         if want("memory_10cycle"):
             fig_memory_10cycle(mem, gpu_gib, theme, results / "figures" / f"memory_10cycle_{theme.name}.png")
         if want("memory_window"):
@@ -936,8 +859,8 @@ def main() -> None:
         if want("sparse_speedup") and (sparse / "kernel").is_dir():
             fig_sparse_speedup(sparse, ROOT / args.a100_sparse_results, theme,
                                sparse / "figures" / f"sparse_speedup_{theme.name}.png")
-        if want("fix1_epochs") and long_runs.is_dir():
-            fig_fix1_epochs(fix1, theme, long_runs / "figures" / f"fix1_epochs_{theme.name}.png")
+        if want("fix1_bypass") and long_runs.is_dir():
+            fig_fix1_bypass(long_runs, theme, long_runs / "figures" / f"fix1_bypass_{theme.name}.png")
 
 
 if __name__ == "__main__":

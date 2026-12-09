@@ -68,8 +68,8 @@ The project has two tracks:
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../assets/pipeline_dark.png">
-    <img src="../assets/pipeline_light.png" alt="Project pipeline: a sensor window and a question pass through the time-series encoder and Llama-3.2-1B with LoRA; the fine-tuned model is then quantized and served." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/diagrams/architecture_dark.png">
+    <img src="../assets/diagrams/architecture_light.png" alt="The model: each sensor channel is z-scored, cut into patches, encoded and projected to series tokens; the prompt text with one line per channel is embedded; the soft prompt interleaves each channel's line with its series tokens and goes through Llama-3.2-1B with LoRA to the answer. Tags mark where SDPA attention, gradient checkpointing, answer-only logits and the channel mask act, and the IBM-track changes: no z-score or statistics text, position embedding std 0.02 and the level bypass around the encoder." width="100%">
   </picture>
 </p>
 
@@ -547,7 +547,7 @@ operating condition moves them together), part of the training questions have on
 by a constant, with the answer recomputed. 27,796 training and 3,362 test questions; pooled chance
 0.279.
 
-### 7.3 Rules fixed before each run, and controls
+### 7.3 Rules fixed before the runs, and controls
 
 Every computed-question GPU run has its pass/fail rules committed in
 `configs/eval/computed_rules.yaml` **before** the run, and each change to a rule records the time
@@ -647,8 +647,8 @@ Both arms, both seeds, 8 epochs (27,792 steps), with the rules (`long_runs`, PR 
 before the runs (`results/2026-12-09_long_runs`):
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../results/2026-12-09_long_runs/figures/fix1_epochs_dark.png">
-  <img src="../results/2026-12-09_long_runs/figures/fix1_epochs_light.png" alt="Released encoder against the level bypass for four pairs of runs. Accuracy: 4 epochs seed 0, 0.488 and 0.877; 4 epochs seed 1, 0.751 and 0.643; 8 epochs seed 0, 0.694 and 0.980; 8 epochs seed 1, 0.719 and 0.955. Far shift followed: 0.268 and 0.468; 0.162 and 0.101; 0.211 and 0.968; 0.230 and 0.738. Cost of masking the asked channel: 0.018 and 0.288; 0.217 and 0.042; 0.106 and 0.364; 0.099 and 0.373." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../results/2026-12-09_long_runs/figures/fix1_bypass_dark.png">
+  <img src="../results/2026-12-09_long_runs/figures/fix1_bypass_light.png" alt="Three panels comparing the same model trained for 8 epochs with and without the level bypass, seeds 0 and 1. Accuracy: 0.694 to 0.980 and 0.719 to 0.955 (chance 0.279). Share of answers that follow a shift never seen in training: 0.211 to 0.968 and 0.230 to 0.738 (pass line 0.45). Accuracy lost when only the asked channel is masked: 0.106 to 0.364 and 0.099 to 0.373 (0.10 or more means the model reads it)." width="100%">
 </picture>
 
 | | Released, seed 0 | Bypass, seed 0 | Released, seed 1 | Bypass, seed 1 |
@@ -828,7 +828,12 @@ each run's `config.json` and `*.env.json`.
 
 | Figure | File |
 |---|---|
-| Pipeline | `assets/pipeline_light.png` |
+| Diagram: the model and where each change acts | `assets/diagrams/architecture_light.png` |
+| Diagram: what the language model reads | `assets/diagrams/tokens_light.png` |
+| Diagram: what each memory change removes | `assets/diagrams/memory_light.png` |
+| Diagram: the channel block-sparse mask | `assets/diagrams/sparse_mask_light.png` |
+| Diagram: why the series was not read, and the two fixes | `assets/diagrams/ibm_light.png` |
+| Diagram: the data and evaluation fixes | `assets/diagrams/data_light.png` |
 | Memory, one window | `results/2026-11-08_h200/figures/memory_window_light.png` |
 | Memory, 10-cycle history | `results/2026-11-08_h200/figures/memory_10cycle_light.png` |
 | Memory against input length | `results/2026-11-08_h200/figures/memory_vs_tokens_light.png` |
@@ -838,9 +843,10 @@ each run's `config.json` and `*.env.json`.
 | Series swap per model | `results/2026-11-11_h200/figures/series_swap_light.png` |
 | Position embedding fix | `results/2026-11-18_h200/figures/position_ablation_light.png` |
 | Attention flow and answer probe | `results/2026-11-18_h200/figures/attention_flow_light.png` |
-| Fix 1 at 4 and 8 epochs | `results/2026-12-09_long_runs/figures/fix1_epochs_light.png` |
+| Fix 1, 8 epochs, with and without the bypass | `results/2026-12-09_long_runs/figures/fix1_bypass_light.png` |
 
-`python scripts/readme_figures.py` redraws them from the result files (`--only` for some).
+`python scripts/readme_figures.py` redraws the charts from the result files and
+`python scripts/readme_diagrams.py` the diagrams (`--only` for some, in both).
 
 ---
 

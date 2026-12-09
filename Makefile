@@ -32,5 +32,8 @@ plot:
 figures:        ## README figures, light and dark, from one results folder
 	$(PY) scripts/readme_figures.py --results results/2026-11-08_h200
 
+diagrams:       ## README diagrams, light and dark, in assets/diagrams
+	$(PY) scripts/readme_diagrams.py
+
 badges:         ## static README badges in assets/badges (needs internet once)
 	$(PY) scripts/make_badges.py
