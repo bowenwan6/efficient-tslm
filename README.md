@@ -77,6 +77,15 @@ will be repeated on an L4; [details, tables and checks are below](#results).
 > [Does the model read the series?](#does-the-model-read-the-series) and
 > [Where the series is lost](#where-the-series-is-lost).
 
+> **A linear path for the signal level (Dec 9).** Without the mean/std text, the encoder drops how
+> large a signal is. Adding each patch's mean and std through one linear layer after the projector
+> lifts Llama-3.2-1B from 0.488 to 0.877 on questions whose answers are computed from the series
+> (chance 0.279, test engines unseen in training), and the answer now follows a shift of the asked
+> channel that never appeared in training (0.268 → 0.468). An operating-condition residual on top
+> raises accuracy to 0.931, but by its pre-set rule the result is unclear: the model does not rely
+> more on the asked channel. See
+> [Questions whose answers are computed from the series](#questions-whose-answers-are-computed-from-the-series).
+
 ## Research questions
 
 | | Question | Measured by |
@@ -497,8 +506,47 @@ swapped series (R3), attention on the series tokens at the answer position again
 model (A1), accuracy falling to chance when no text position may attend to a series token, with
 a text-masking control (A2), and whether the answer follows a shift of the asked channel alone.
 
-So far this has only run on a **CPU stand-in** (a 4-layer Llama trained from random weights, not
-the 1B model), in [`results/2026-12-08_computed_qa_cpu/`](results/2026-12-08_computed_qa_cpu/):
+**Llama-3.2-1B, one H200** ([`results/2026-12-09_computed_gpu/`](results/2026-12-09_computed_gpu/)).
+Test windows come from other engines than the training windows (split by engine block,
+27,796 training and 3,362 test questions). LoRA, 4 epochs, seed 0, final checkpoint; the rules
+(`gpu_runs`, `gpu_comparison` in `computed_rules.yaml`) were committed before training.
+
+| | Encoder as released | + level bypass |
+|---|---:|---:|
+| Level / highest / change accuracy (chance 0.25 / 0.25 / 0.33) | 0.632 / 0.244 / 0.544 | **0.870 / 0.909 / 0.856** |
+| Swapped series: answer follows it / keeps the old answer | 0.524 / 0.177 | 0.880 / 0.040 |
+| Far shift of the asked channel (never in training): answer follows | 0.268 | **0.468** |
+| Accuracy lost when only the asked channel's series is masked | 0.018 | **0.288** |
+| Accuracy with every series token masked (A2) | 0.280 | 0.283 |
+| Main verdict (R1, R3, A1, A2) | fail (A1) | fail (A1) |
+| Fix checks (far shift ≥ 0.45, highest ≥ 0.45) | fail | **pass** |
+
+The question-only model scores 0.281 (chance 0.279). By the paired rule, **the bypass works**: far
+shift followed +0.200 [+0.172, +0.230], accuracy lost when the asked channel is masked +0.270
+[+0.250, +0.291], accuracy kept. Limits: A1 fails in both arms. After training, the answer
+position gives the series tokens less attention than the untrained model did (0.177 → 0.093 with
+the bypass) but the asked channel more (0.067 → 0.096). Under a far shift the bypass model moves
+toward the new range in all but one case, but stops one range short 53% of the time. When the top channel of a
+"highest" question is lowered (also never in training) it keeps its old answer 49% of the time.
+Its loss was still falling at the end, and this is one seed.
+
+**Operating-condition residual (fix 2).** Each token also carries the mean and std of its patch's
+residual against a small model that predicts every channel from the four flight-condition channels
+(fit on training windows only). On the CPU stand-in the pre-set rule says it **does not work**
+(far shift followed -0.067 [-0.093, -0.040]). On Llama-3.2-1B, run although the stand-in said no,
+it raises accuracy to 0.931 (level 0.958, highest 0.943, change 0.894) and far-shift following to
+0.726 (+0.257 [+0.226, +0.290] over the bypass alone), and it moves the answer the full distance
+more often (two-range shifts 0.807 against 0.537). But the model does not rely more on the asked
+channel: masking it costs no more than with the bypass (-0.014 [-0.032, +0.004]), attention on it
+falls (-0.009), and with the four channels of a "highest" question hidden it still answers 0.629 of
+them (bypass 0.396), so it infers more from the other channels than before. By the pre-set rule
+the verdict is **unclear**, and the stand-in and the 1B model disagree. A shifted channel stands
+out in its residual, so part of the gain may come from the residual's size rather than the level;
+one seed.
+
+The same checks on a **CPU stand-in** (a 4-layer Llama trained from random weights, not the 1B
+model, on a random split by window) are in
+[`results/2026-12-08_computed_qa_cpu/`](results/2026-12-08_computed_qa_cpu/):
 
 | | Before | After two changes |
 |---|---:|---:|
