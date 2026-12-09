@@ -1,0 +1,28 @@
+{
+ "time_utc": "2026-12-09T05:45:49+00:00",
+ "python": "3.12.3",
+ "torch": "2.9.1+cu128",
+ "transformers": "4.57.3",
+ "cuda": "12.8",
+ "git_commit": "unknown",
+ "peft": "0.18.0",
+ "gpu": "NVIDIA H200",
+ "gpu_memory_gib": 139.8,
+ "gpu_count": 1
+}
+`torch_dtype` is deprecated! Use `dtype` instead!
+The module name  (originally ) is not a valid Python identifier. Please rename the original module to avoid import issues.
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+emt_history_S60    5647 tokens | dense ok 201.4 ms [201.4;201.2;201.4] 3.529 GiB, 0 graphs | channel ok 242.8 ms [242.9;242.5;242.8] 3.544 GiB, 1 graphs | speedup x0.83 | memory 100% of dense
+V1209 13:46:16.533000 4053062 torch/_dynamo/guards.py:4181] [0/1] [__recompiles] Recompiling function flex_attention in site-packages/torch/nn/attention/flex_attention.py:1449
+V1209 13:46:16.533000 4053062 torch/_dynamo/guards.py:4181] [0/1] [__recompiles]     triggered by the following guard failure(s):
+V1209 13:46:16.533000 4053062 torch/_dynamo/guards.py:4181] [0/1] [__recompiles]     - 0/0: tensor 'key' size mismatch at index 2. expected 5760, actual 15616
+emt_history_S180  15547 tokens | dense ok 649.5 ms [650.5;649.5;649.4] 4.701 GiB, 0 graphs | channel ok 726.6 ms [727.5;726.4;726.6] 4.709 GiB, 1 graphs | speedup x0.89 | memory 100% of dense
+emt_history_S360  30397 tokens | dense ok 1698.6 ms [1698.0;1699.0;1698.6] 6.782 GiB, 0 graphs | channel ok 1425.6 ms [1424.7;1425.6;1426.5] 6.786 GiB, 0 graphs | speedup x1.19 | memory 100% of dense
+emt_history_S600  50197 tokens | dense ok 3803.5 ms [3806.7;3803.2;3803.5] 9.548 GiB, 0 graphs | channel ok 2496.1 ms [2496.1;2496.7;2495.8] 9.58 GiB, 0 graphs | speedup x1.52 | memory 100% of dense
+results: results/steps/20261209-054549_sp_lora_p4_history_channel_steps.csv

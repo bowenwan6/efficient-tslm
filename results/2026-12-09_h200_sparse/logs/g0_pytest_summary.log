@@ -1,0 +1,6 @@
+PASSED tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[40]
+PASSED tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[150]
+PASSED tests/test_sparse.py::test_g1_training_step_on_cuda
+SKIPPED [1] tests/test_flamingo.py:11: needs the "flamingo" extra
+SKIPPED [1] tests/test_softprompt.py:47: could not import 'liger_kernel': No module named 'liger_kernel'
+119 passed, 2 skipped, 2 warnings in 29.32s

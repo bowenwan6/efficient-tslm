@@ -52,6 +52,8 @@ with Llama-3.2-1B and the EngineMT-QA turbofan benchmark we
 
 [December A100 experiments: full-history inference, signal swaps and cycle-token masks](results/coffee_inference/README.md)
 
+[December 9 H200: channel block-sparse attention, 2.39× kernel and 1.52× training step at 50k tokens](results/2026-12-09_h200_sparse/README.md)
+
 Measurements on H200 cards, November 8 to 18, 2026. The before/after comparisons for the report
 will be repeated on an L4; [details, tables and checks are below](#results).
 
@@ -215,6 +217,28 @@ reserved (9.6 to 8.1 allocated), and one window from 4.0 to 3.8 GiB.
 | same, with `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` | 10.3 | 9.5 | 3.8 s |
 
 </details>
+
+### Sparse attention on a 10-cycle history (Technique 4)
+
+On one H200 (December 9; [`results/2026-12-09_h200_sparse/`](results/2026-12-09_h200_sparse/README.md))
+the channel mask makes the attention kernel 2.39× faster than SDPA at 50,196 tokens and a whole
+training step 1.52× faster, at the same peak memory. That is below the lines fixed in advance (5× and
+1.8×, and 3× for training the channel arm), so the channel model was not fine-tuned. On an A100 the
+same checks gave 1.20× and 1.07×.
+
+| Tokens | Kernel, channel mask against SDPA | Training step, mask against dense |
+|---:|---:|---:|
+| 5,647 | 0.49× | 0.83× |
+| 15,547 | 0.89× | 0.89× |
+| 30,397 | 1.68× | 1.19× |
+| 50,197 | **2.39×** | **1.52×** |
+
+The kernel times predict the step times within 0.6% from 15k tokens up. Two things cap the gain:
+- FlexAttention with a plain causal mask is itself 1.5× slower than SDPA's flash kernel at 50k
+  tokens, so the 3.6× the mask saves against Flex shrinks to 2.39× against SDPA.
+- Only 2.3% of the 5.2% kept blocks are full; the rest evaluate the mask element by element.
+
+Below about 20k tokens the mask is slower than dense attention.
 
 ### Checks
 
