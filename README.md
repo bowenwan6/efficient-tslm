@@ -130,13 +130,23 @@ released code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/tokens_dark.png">
-  <img src="assets/diagrams/tokens_light.png" alt="Three inputs as token sequences: one engine window at 4 samples per token is 5,666 tokens, a header, then for 33 channels a text line and 150 series tokens, then the question and the answer; a 10-cycle history is about 50,200 tokens with 1,500 series tokens per channel; a computed question at 60 samples per token is about 560 tokens with 10 series tokens per channel and only 'Channel k:' as text." width="100%">
+  <img src="assets/diagrams/tokens_light.png" alt="Top: one engine window as the model reads it, schematic: a header, then for each of the 33 channels a text line such as 'Channel 1, mean 0.4123, std 0.0871:' and 150 series tokens that the encoder makes from 600 samples, 4 samples per token, then the question and the answer; 4,950 series tokens and 716 text and answer tokens make 5,666. Bottom: three inputs to the same scale: one window, 5,666 tokens; a 10-cycle history, about 50,200 tokens, 8.9 times as long with 79 times the attention work; a computed question at 60 samples per token, about 570 tokens, 0.10 times as long with 0.01 times the attention work. The released code runs out of memory at 10,617 tokens on a 141 GB H200." width="100%">
 </picture>
 
-At 4 samples per token one engine window is 5,666 tokens, 4,950 of them series tokens, and a
-whole 10-cycle history is about 50,000. Attention memory and time grow with the square of this
-length, which is where the HPML track starts. At 60 samples per token the same window shrinks to
-10 series tokens per channel; the accuracy runs use this setting.
+Llama-3.2-1B never sees the raw signal: it reads one sequence of tokens. For every channel the
+prompt has a short text line, and the encoder turns every *p* consecutive samples of that channel
+into one series token (*p* is the patch size).
+
+- **One engine window** (33 channels × 600 samples, *p* = 4): 33 × 150 = 4,950 series tokens plus
+  716 text and answer tokens, 5,666 in all.
+- **A 10-cycle history** (*p* = 4): about 50,200 tokens, 8.9 times as long.
+- **A computed question** (one window, *p* = 60, each line only "Channel k:"): about 570 tokens.
+
+Attention compares every token with every earlier one, so its work grows with the square of the
+length: a 10-cycle history needs about 79 times the attention work of one window. The released
+code already runs out of memory at 10,617 tokens on a 141 GB H200; the HPML track is about making
+such long inputs fit and run faster. The accuracy runs use *p* = 60, where a question costs about
+1% of one window's attention work.
 
 ## HPML track: cheaper fine-tuning
 
@@ -295,7 +305,7 @@ Details: [record §7](docs/README.md#7-ibm-dataset-and-evaluation-fixes).
   throttle and inlet temperature, and each token also gets the mean and standard deviation of its
   patch's residual. 0.931 at 4 epochs and better at following far shifts, but the model does not
   rely more on the asked channel: "unclear".
-- **Open.** These runs used short prompts of about 560 tokens. More seeds, longer training, and a
+- **Open.** These runs used short prompts of about 570 tokens. More seeds, longer training, and a
   reading model fine-tuned on whole 10-cycle histories, where the HPML changes matter, are next.
 
 Details: [record §8](docs/README.md#8-ibm-level-bypass-fix-1) and
