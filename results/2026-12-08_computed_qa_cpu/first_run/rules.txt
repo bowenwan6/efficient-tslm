@@ -1,0 +1,19 @@
+Rules fixed on 2026-12-08 before any result of this folder was seen.
+
+Step 1, old labels. Gradient-boosted trees on per-channel mean and std (4 decimals), all inputs of a
+question type pooled, 5 folds: (a) random folds, (b) contiguous folds after sorting by first window id.
+A label counts as "not transferable" if (b) is at or below the majority rate + 5 points while (a) is at
+least 15 points above the majority rate.
+
+Step 2, new questions (answers computed from the series). Valid if a classifier that sees only the
+question (which channels are asked, option order) is within 5 points of chance on the test side, per type.
+
+Step 3, CPU end-to-end test: a small randomly initialised Llama (not the 1B model), trained through the
+repository's model code on the new questions, time-boxed.
+  R1 question only: the same model trained without the series is within 5 points of chance per type.
+  R2 reads: accuracy on "level range" and on "highest of four" >= 45% each (chance 25%).
+  R3 follows the series: on test questions whose correct answer changes when the series is swapped,
+     the model gives the donor's answer >= 45% of the time and the original answer <= 30%.
+"Change within the window" and the level-shift test are reported, not judged.
+Pass = the questions can be learned from the series tokens through this pipeline and the evaluation
+code works. Fail = no conclusion about the 1B model (the small model may lack capacity or time).

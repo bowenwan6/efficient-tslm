@@ -1,0 +1,147 @@
+{
+ "chance": {
+  "change": 0.3333,
+  "highest": 0.25,
+  "level": 0.25
+ },
+ "change_channels": [
+  1,
+  2,
+  3,
+  5,
+  6,
+  12,
+  29,
+  30,
+  31
+ ],
+ "channel_groups": [
+  [
+   1,
+   4,
+   9,
+   10,
+   11,
+   15
+  ],
+  [
+   2
+  ],
+  [
+   3,
+   16
+  ],
+  [
+   5,
+   8,
+   13,
+   14,
+   18,
+   20,
+   21,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28
+  ],
+  [
+   6,
+   7,
+   17,
+   19
+  ],
+  [
+   12,
+   22
+  ],
+  [
+   29
+  ],
+  [
+   30
+  ],
+  [
+   31,
+   32
+  ],
+  [
+   33
+  ]
+ ],
+ "highest_sets": 11,
+ "level_from_other_channels_only": {
+  "unshifted": 0.9076
+ },
+ "question_only_test_accuracy": {
+  "change": 0.3363,
+  "highest": 0.2352,
+  "level": 0.2549
+ },
+ "test": {
+  "change": {
+   "answers": {
+    "a": 340,
+    "b": 330,
+    "c": 341
+   },
+   "questions": 1011
+  },
+  "highest": {
+   "answers": {
+    "a": 257,
+    "b": 234,
+    "c": 248,
+    "d": 239
+   },
+   "questions": 978
+  },
+  "level": {
+   "answers": {
+    "a": 269,
+    "b": 265,
+    "c": 272,
+    "d": 265
+   },
+   "questions": 1071
+  }
+ },
+ "train": {
+  "change": {
+   "answers": {
+    "a": 3986,
+    "b": 3989,
+    "c": 4008
+   },
+   "questions": 11983
+  },
+  "highest": {
+   "answers": {
+    "a": 2904,
+    "b": 3068,
+    "c": 3012,
+    "d": 2915
+   },
+   "questions": 11899
+  },
+  "level": {
+   "answers": {
+    "a": 3330,
+    "b": 3354,
+    "c": 3334,
+    "d": 3333
+   },
+   "questions": 13351
+  }
+ },
+ "train_shifted": {
+  "change": 0,
+  "highest": 0,
+  "level": 0
+ },
+ "windows": {
+  "test": 1244,
+  "train": 4701
+ }
+}

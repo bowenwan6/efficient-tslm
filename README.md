@@ -482,6 +482,38 @@ steps, perception-only training, a larger LoRA, rescaled tokens, and statistics 
 absent or wrong half of the time. Every evaluation reports the most-frequent-option and
 question-only baselines, the series-swap control and the token change of the checkpoint.
 
+### Questions whose answers are computed from the series
+
+EngineMT-QA's perception and reasoning labels can be predicted from where in the recording a
+window lies (gradient-boosted trees on channel means: faulty components 0.968 with random folds,
+0.240 with contiguous folds, majority 0.291), so they cannot show whether a model reads the
+series. `scripts/make_computed_questions.py` writes questions whose answer is a function of the
+window itself: the level range of one channel, the highest of four channels, the change within
+the window. A classifier that sees only the question stays at chance.
+
+`eval/computed.py` and `eval/attention.py` judge a model by rules fixed before training
+(`configs/eval/computed_rules.yaml`): a question-only model at chance (R1), the answer follows a
+swapped series (R3), attention on the series tokens at the answer position against the untrained
+model (A1), accuracy falling to chance when no text position may attend to a series token, with
+a text-masking control (A2), and whether the answer follows a shift of the asked channel alone.
+
+So far this has only run on a **CPU stand-in** (a 4-layer Llama trained from random weights, not
+the 1B model), in [`results/2026-12-08_computed_qa_cpu/`](results/2026-12-08_computed_qa_cpu/):
+
+| | Before | After two changes |
+|---|---:|---:|
+| Main verdict (R1, R3, A1, A2) | fail (A1) | pass |
+| Accuracy with the series masked (unmasked) | 0.275 (0.507) | 0.271 (0.478) |
+| Far shift of the asked channel: answer follows | 0.120 | 0.183 |
+| Level / highest / change accuracy | 0.658 / 0.319 / 0.528 | 0.518 / 0.291 / 0.617 |
+
+The two changes: `model.level_bypass` (the encoder drops the scale of a signal: a channel times 2
+changes its tokens by 3%) and training questions with one channel shifted (the level of a channel
+can be guessed from the other channels 81-96% of the time). Both models depend on the series,
+but **neither reads the level of the channel it is asked about**: the far-shift check fails
+(0.183 against the 0.45 it needs), and so does "highest of four". Neither run had converged, and
+the test windows were a random draw of single windows; the results page lists these limits.
+
 ### Two problems in the released training path, fixed here
 
 1. Prompt pieces are tokenized with padding and then cut to their length from the left, which
@@ -621,6 +653,7 @@ efficient-tslm/
 ├── assets/                # badges, pipeline figure (light and dark), SGLang logo
 ├── configs/
 │   ├── memory/            # paper_table11.yaml (OpenTSLM Table 11), t1_sweep.yaml, t1_long.yaml
+│   ├── eval/              # computed_rules.yaml: rules for the computed-question runs
 │   └── train/             # base.yaml + one file per run (T2 arms, prompt and encoder variants, Flamingo)
 ├── data/splits/           # released clean split (the signals are downloaded, not committed)
 ├── results/               # measured CSVs, logs and figures, one folder per date

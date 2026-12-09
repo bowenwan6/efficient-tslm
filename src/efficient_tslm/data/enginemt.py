@@ -267,6 +267,10 @@ def dataset_from_config(
     """The dataset a ``data:`` config section describes (signal file, denoising, prompt options).
     ``stats_text_dropout`` and ``stats_text_mismatch`` apply to training data only; evaluation shows the text or not as
     ``stats_text`` says."""
+    if data.get("task", "qa") == "computed":  # questions with answers computed from the series
+        from efficient_tslm.data.computed import load_computed
+
+        return load_computed(data, "train" if train else "test", eos_token)
     use_signal = bool(data.get("use_signal", True))
     return EngineMTQADataset(
         pairs, Path(data["root"]) / "time_series_data.h5" if use_signal else None,

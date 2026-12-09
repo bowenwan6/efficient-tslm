@@ -1,0 +1,152 @@
+{
+ "windows": 400,
+ "settings": {
+  "pos_std_1.0": {
+   "token_norm": 4.988,
+   "shift_+0.3": {
+    "asked_channel": 0.212,
+    "other_channels_max": 0.0
+   },
+   "shift_+1.0": {
+    "asked_channel": 0.6164,
+    "other_channels_max": 0.0
+   },
+   "shift_-1.0": {
+    "asked_channel": 0.6519,
+    "other_channels_max": 0.0
+   },
+   "scale_x0.5": {
+    "asked_channel": 0.2692,
+    "other_channels_max": 0.0
+   },
+   "scale_x2.0": {
+    "asked_channel": 0.269,
+    "other_channels_max": 0.0
+   },
+   "scale_x-1.0": {
+    "asked_channel": 1.0885,
+    "other_channels_max": 0.0
+   },
+   "level_readout_r2": {
+    "mean": 0.9997,
+    "abs_mean": 0.9984,
+    "sign_accuracy_note": "sign of the mean is what survives a scale-invariant encoder"
+   },
+   "two_channels_same_series_token_difference": 0.0
+  },
+  "pos_std_0.02": {
+   "token_norm": 5.052,
+   "shift_+0.3": {
+    "asked_channel": 0.2731,
+    "other_channels_max": 0.0
+   },
+   "shift_+1.0": {
+    "asked_channel": 0.5682,
+    "other_channels_max": 0.0
+   },
+   "shift_-1.0": {
+    "asked_channel": 0.624,
+    "other_channels_max": 0.0
+   },
+   "scale_x0.5": {
+    "asked_channel": 0.045,
+    "other_channels_max": 0.0
+   },
+   "scale_x2.0": {
+    "asked_channel": 0.0283,
+    "other_channels_max": 0.0
+   },
+   "scale_x-1.0": {
+    "asked_channel": 1.595,
+    "other_channels_max": 0.0
+   },
+   "level_readout_r2": {
+    "mean": 0.857,
+    "abs_mean": 0.579,
+    "sign_accuracy_note": "sign of the mean is what survives a scale-invariant encoder"
+   },
+   "two_channels_same_series_token_difference": 0.0
+  },
+  "pos_std_0.02_level_bypass": {
+   "token_norm": 10.348,
+   "shift_+0.3": {
+    "asked_channel": 0.3031,
+    "other_channels_max": 0.0
+   },
+   "shift_+1.0": {
+    "asked_channel": 0.7858,
+    "other_channels_max": 0.0
+   },
+   "shift_-1.0": {
+    "asked_channel": 0.8112,
+    "other_channels_max": 0.0
+   },
+   "scale_x0.5": {
+    "asked_channel": 0.246,
+    "other_channels_max": 0.0
+   },
+   "scale_x2.0": {
+    "asked_channel": 0.476,
+    "other_channels_max": 0.0
+   },
+   "scale_x-1.0": {
+    "asked_channel": 1.3136,
+    "other_channels_max": 0.0
+   },
+   "level_readout_r2": {
+    "mean": 1.0,
+    "abs_mean": 0.6041,
+    "sign_accuracy_note": "sign of the mean is what survives a scale-invariant encoder"
+   },
+   "two_channels_same_series_token_difference": 0.0
+  }
+ },
+ "layout": {
+  "positions": 533,
+  "series_tokens": 330,
+  "series_tokens_per_channel": 10,
+  "channel_text_tokens": 123,
+  "text_before_channel_12": [
+   "Channel",
+   "1",
+   "2",
+   ":"
+  ],
+  "first_positions": [
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt",
+   "pre_prompt"
+  ]
+ },
+ "level_range_from_other_channels": {
+  "other_channels": {
+   "1": 0.96,
+   "2": 0.81,
+   "3": 0.845,
+   "5": 0.915,
+   "6": 0.95,
+   "12": 0.93,
+   "29": 0.595,
+   "30": 0.605,
+   "31": 0.93,
+   "33": 0.27
+  },
+  "other_groups": {
+   "1": 0.875,
+   "2": 0.81,
+   "3": 0.77,
+   "5": 0.895,
+   "6": 0.86,
+   "12": 0.905,
+   "29": 0.595,
+   "30": 0.605,
+   "31": 0.87,
+   "33": 0.27
+  }
+ }
+}

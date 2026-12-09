@@ -19,6 +19,12 @@ Stage 3 (ten windows, the first 60 steps of each):
                per cycle and channel can carry
   trend_raw    the same per-cycle means without the z-scoring
 
+``--holdout`` asks a second question: does what the classifier learns carry over to other parts of
+the recording? All inputs of a question type are pooled and scored with five folds, once with
+random folds and once with contiguous folds after sorting by window id (neighbouring windows stay
+on the same side). A label that is predictable only with random folds is being recognised from
+neighbouring windows, not read from the window.
+
 This shows what these views can predict with a simple model. It is not a bound on what a model
 could extract from the full series.
 """
@@ -45,6 +51,26 @@ def fit_score(xtr, ytr, xte, yte) -> float:
     return round(float((clf.predict(xte) == np.asarray(yte)).mean()), 4)
 
 
+def holdout_scores(x: np.ndarray, y: list[str], first_id: list[int], folds: int = 5, seed: int = 0) -> dict:
+    """Mean test accuracy over ``folds`` folds, with random folds and with contiguous folds by window id,
+    next to the accuracy of answering each fold with the other folds' most frequent label."""
+    y_arr, n = np.asarray(y), len(y)
+    order = np.argsort(first_id, kind="stable")
+    contiguous = np.empty(n, dtype=int)
+    contiguous[order] = np.arange(n) * folds // n
+    schemes = {"random": np.random.default_rng(seed).permutation(n) % folds, "contiguous": contiguous}
+    out = {}
+    for name, fold in schemes.items():
+        acc, base = [], []
+        for k in range(folds):
+            tr, te = fold != k, fold == k
+            acc.append(fit_score(x[tr], y_arr[tr], x[te], y_arr[te]))
+            base.append(float((y_arr[te] == majority_label(list(y_arr[tr]))).mean()))
+        out[name] = round(float(np.mean(acc)), 4)
+        out[f"{name}_majority"] = round(float(np.mean(base)), 4)
+    return out
+
+
 def majority_label(answers: list[str]) -> str:
     return Counter(answers).most_common(1)[0][0]
 
@@ -54,6 +80,7 @@ def main() -> None:
     ap.add_argument("--root", default="data/raw/enginemt")
     ap.add_argument("--split", default="data/splits/clean_v1.json")
     ap.add_argument("--remote", action="store_true", help="read the windows from the Hub instead of --root")
+    ap.add_argument("--holdout", action="store_true", help="also score pooled inputs with random and contiguous folds")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
     warnings.filterwarnings("ignore")
@@ -114,6 +141,13 @@ def main() -> None:
             ftr, fte = [stage3_features(k) for k in ktr], [stage3_features(k) for k in kte]
             for name in ("statistics", "trend", "trend_raw"):
                 entry[name] = fit_score(np.stack([f[name] for f in ftr]), ytr, np.stack([f[name] for f in fte]), yte)
+        if args.holdout:
+            keys, labels = ktr + kte, ytr + yte
+            if stage == 2:
+                x = stage2["statistics"][[row[k[0]] for k in keys]]
+            else:
+                x = np.stack([stage3_features(k)["trend_raw"] for k in keys])
+            entry["holdout"] = holdout_scores(x, labels, [k[0] for k in keys])
         report[f"stage{stage}"][qt] = entry
         print(f"stage {stage} {qt:22s}", {k: v for k, v in entry.items() if k not in ("train_inputs", "test_inputs")}, flush=True)
 

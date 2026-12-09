@@ -1,0 +1,81 @@
+# Rules for judging a model on the computed questions (data/computed.py).
+# Fixed on 2026-12-08, before the models they judge were trained. Read by eval/computed.py.
+#
+# The aim is not accuracy. It is to confirm that the model attends to the time-series tokens
+# and that its answer depends on that attention.
+
+# ---- Main verdict: all four must pass, judged on the three question types pooled.
+# Per-type numbers are reported next to it.
+main:
+  # R1  A model trained on the same questions without the series stays near chance.
+  #     Pooled chance = each type's chance (1/4, 1/4, 1/3) weighted by its number of questions.
+  R1_question_only_band: 0.05
+  # R3  The series is swapped for another window's, the reference is recomputed. Among the
+  #     questions whose correct answer changes: the new answer is given at least this often,
+  #     the original answer at most this often.
+  R3_follow_new_series: 0.45
+  R3_keep_original: 0.30
+  # A1  Attention share on the time-series tokens, read at the position that predicts the answer
+  #     (the last prompt position): the attention it gives to all series tokens, per layer and
+  #     head, then the mean over layers and heads. Paired per question against the same model
+  #     before training (its initial weights). Pass = the lower end of the bootstrap 95% interval
+  #     of the mean difference is above 0, in all three read-outs: (a) as is, (b) with the first
+  #     token left out and the rest renormalised, (c) with each question's most-attended series
+  #     token left out. Requiring (b) and (c) keeps one sink token from passing the rule.
+  #     Known before training: the CPU stand-in starts from random weights, where attention is
+  #     spread evenly, so its initial share is about the series tokens' part of the prompt (0.62
+  #     measured). A model that learns to read a few series tokens precisely can end below that.
+  #     The rule is kept as specified; the asked-channel share below is reported next to it with
+  #     the same paired comparison.
+  A1_bootstrap_samples: 10000
+  A1_interval: 0.95
+  # A2  In every layer, no text position may attend to a series token. Pass needs both:
+  #     - accuracy falls to chance: pooled accuracy <= pooled chance + A2_chance_band;
+  #     - the control costs clearly less: the accuracy lost under the control is at most
+  #       A2_control_ratio of the accuracy lost under the series mask.
+  #     Control: the same positions may not attend to randomly drawn text tokens instead. The
+  #     prompt has about 330 series tokens and far fewer text tokens, so "the same number" is
+  #     impossible; the control hides a random half of the text tokens that are not the question
+  #     and not the label of an asked channel (hiding those removes what is asked, which is a
+  #     different failure from hiding the series). Mean of A2_control_draws draws.
+  #     Reported, not judged: the same control with the asked channels' labels included, and an
+  #     equal-count pair (the asked channels' series tokens against as many random text tokens).
+  #     A2 needs something to lose: if unmasked pooled accuracy is not above chance + the band,
+  #     A2 fails.
+  A2_chance_band: 0.05
+  A2_control_ratio: 0.5
+  A2_control_share: 0.5
+  A2_control_draws: 3
+
+# ---- Did the fix work. Reported honestly either way; not part of the main verdict.
+fix:
+  # "far" shift of a level question: a constant added to the asked channel only moves its mean
+  # two or three ranges away. Training only ever shifts into a neighbouring range, so this size
+  # of shift is never seen in training. Share of these questions answered with the new answer.
+  shift_follow: 0.45
+  shift_condition: far
+  # "highest of four" on the own series, the threshold of the earlier rule R2.
+  highest_accuracy: 0.45
+
+# ---- Reported only.
+# Sink check: A1 in the three read-outs above; and, for two different questions about the same
+# window, the total-variation distance between their attention distributions over the series
+# tokens. Below sink_tv_distance the distribution is called "the same whatever is asked".
+# Asked-channel share: the part of the series attention that lands on the channels the question
+# names, against what a uniform spread would give.
+# Layer masking: the A2 series mask applied to one segment of layers at a time, and to all
+# layers but that segment.
+report:
+  sink_tv_distance: 0.10
+  layer_segments: 4
+
+# ---- Training of the CPU stand-in (scripts/analysis/standin_computed.py).
+# Constant learning rate after warm-up. Every 500 steps the mean training loss of the last 1000
+# steps is compared with the best so far; training stops when it has not improved by min_gain for
+# patience_steps, never before min_steps, and at the latest after max_hours. The checkpoint with
+# the lowest loss on held-out training windows (5%, never test windows) is the one evaluated.
+training:
+  min_gain: 0.005
+  patience_steps: 2500
+  min_steps: 4000
+  max_hours: 3.75
