@@ -829,7 +829,7 @@ each run's `config.json` and `*.env.json`.
 | Figure | File |
 |---|---|
 | Diagram: the model and where each change acts | `assets/diagrams/architecture_light.png` |
-| Diagram: what the language model reads | `assets/diagrams/tokens_light.png` |
+| Diagram: what the language model reads, and why the length matters | `assets/diagrams/tokens_light.png` |
 | Diagram: what each memory change removes | `assets/diagrams/memory_light.png` |
 | Diagram: the channel block-sparse mask | `assets/diagrams/sparse_mask_light.png` |
 | Diagram: why the series was not read, and the two fixes | `assets/diagrams/ibm_light.png` |
