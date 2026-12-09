@@ -79,13 +79,16 @@ will be repeated on an L4; [details, tables and checks are below](#results).
 > [Does the model read the series?](#does-the-model-read-the-series) and
 > [Where the series is lost](#where-the-series-is-lost).
 
-> **A linear path for the signal level (Dec 9).** Without the mean/std text, the encoder drops how
-> large a signal is. Adding each patch's mean and std through one linear layer after the projector
-> lifts Llama-3.2-1B from 0.488 to 0.877 on questions whose answers are computed from the series
-> (chance 0.279, test engines unseen in training), and the answer now follows a shift of the asked
-> channel that never appeared in training (0.268 → 0.468). An operating-condition residual on top
-> raises accuracy to 0.931, but by its pre-set rule the result is unclear: the model does not rely
-> more on the asked channel. See
+> **A linear path for the signal level, and a second seed (Dec 9).** Without the mean/std text, the
+> encoder drops how large a signal is. Adding each patch's mean and std through one linear layer
+> after the projector lifted Llama-3.2-1B from 0.488 to 0.877 on questions whose answers are
+> computed from the series (chance 0.279, test engines unseen in training), and the answer followed
+> a shift of the asked channel that never appeared in training (0.268 → 0.468). With a second seed
+> the arms swapped: the encoder as released learned to read the asked channel (0.751; the first 1B
+> model to pass all four main rules on these questions) and the bypass did not (0.643). By its pre-set rule the gain did
+> not replicate; whether a run learns to read depends on the seed in both arms. An
+> operating-condition residual on top raises accuracy to 0.931, but by its pre-set rule the result
+> is unclear: the model does not rely more on the asked channel. See
 > [Questions whose answers are computed from the series](#questions-whose-answers-are-computed-from-the-series).
 
 ## Research questions
@@ -576,7 +579,45 @@ position gives the series tokens less attention than the untrained model did (0.
 the bypass) but the asked channel more (0.067 → 0.096). Under a far shift the bypass model moves
 toward the new range in all but one case, but stops one range short 53% of the time. When the top channel of a
 "highest" question is lowered (also never in training) it keeps its old answer 49% of the time.
-Its loss was still falling at the end, and this is one seed.
+Its loss was still falling at the end.
+
+**A second seed** ([`results/2026-12-09_replicate_mix/`](results/2026-12-09_replicate_mix/README.md)).
+Both arms again with `train.seed=1`, nothing else changed; the rules (`mix_runs`) were committed
+before training.
+
+| | Released, seed 0 | Released, seed 1 | Bypass, seed 0 | Bypass, seed 1 |
+|---|---:|---:|---:|---:|
+| Accuracy (chance 0.279) | 0.488 | 0.751 | **0.877** | 0.643 |
+| Far shift of the asked channel: answer follows | 0.268 | 0.162 | **0.468** | 0.101 |
+| Accuracy lost when only the asked channel's series is masked | 0.018 | 0.217 | **0.288** | 0.042 |
+| A1: attention on series tokens, trained vs untrained | 0.059 vs 0.177 | **0.541 vs 0.118** | 0.093 vs 0.177 | 0.109 vs 0.118 |
+| Main verdict (R1, R3, A1, A2) | fail (A1) | **pass** | fail (A1) | fail (A1) |
+
+By the pre-set rule the bypass result is **not replicated**. With seed 1, bypass against released
+says "does not work":
+
+- far shift followed -0.062 [-0.084, -0.040];
+- accuracy lost when the asked channel is masked -0.175 [-0.194, -0.157].
+
+The seeds swap roles. With seed 1 the released arm reads the asked channel, mostly for "highest"
+questions, and it is the first 1B model here to pass all four main rules, A1 included. The bypass
+arm hardly reads it.
+
+Two seeds of the bypass arm differ by -0.368 in far shift followed and -0.246 in mask cost. That
+spread is as large as the seed-0 difference between the arms. Neither seed-1 model follows a far
+shift often: on a two-range shift they mostly move one range or none.
+
+With one seed per arm, the gain cannot be credited to the bypass. More seeds of both arms are
+planned, with rules fixed before they run.
+
+**Mixed windows** (bypass, seed 0). In half of the training samples, every channel the question
+does not ask about comes from another training window.
+
+- Accuracy is 0.432. Masking the asked channel costs 0.024, and the far shift is followed 0.212 of
+  the time.
+- Against the bypass with seed 0 the pre-set rule says "does not work"; against seed 1, "unclear".
+  The verdict is therefore **depends on the reference seed**.
+- Its training loss ends at 0.607, against 0.180 for the bypass with seed 0.
 
 **Operating-condition residual (fix 2).** Each token also carries the mean and std of its patch's
 residual against a small model that predicts every channel from the four flight-condition channels

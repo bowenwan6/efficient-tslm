@@ -53,7 +53,9 @@ Paired per question, bypass minus released (`llama_fix1_comparison.json`), 95% b
 | ... level / highest / change | +0.310 / +0.509 / +0.028 | |
 | Attention on the asked channel | +0.013 | [+0.011, +0.015] |
 
-**Verdict by `gpu_comparison`: works.**
+**Verdict by `gpu_comparison`: works.** A second seed did not replicate this: with `train.seed=1`
+the released arm reads the asked channel and the bypass arm hardly does
+([`../2026-12-09_replicate_mix/`](../2026-12-09_replicate_mix/README.md)).
 
 Where the far shift goes wrong. The bypass model moves its answer toward the new range in every
 case but one, and stops one range short in 53% of them:
