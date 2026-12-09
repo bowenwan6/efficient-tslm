@@ -16,8 +16,9 @@ ran one after another on the same GPU.
 
 **Why 8 epochs.** At 4 epochs the second seed swapped the arms: the released encoder read the
 asked channel and the bypass hardly did
-([`../2026-12-09_replicate_mix/`](../2026-12-09_replicate_mix/README.md)). But no run had
-converged by then. Bypass seed 0 had broken away from the others only after about 60% of its
+([`../2026-12-09_replicate_mix/`](../2026-12-09_replicate_mix/README.md)). But by the convergence check of these
+rules (the loss fell by at most 0.02 over the last six tenths of the steps), no 4-epoch run trained
+with the series had converged. Bypass seed 0 had broken away from the others only after about 60% of its
 steps. So "does not read" after 4 epochs could mean "has not read yet".
 
 **Code and rules.** Code: branch `feature/deepstack` (PR #17) at `06ad823`. For these arms it runs
