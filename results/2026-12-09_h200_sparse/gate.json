@@ -1,0 +1,56 @@
+{
+ "longest_input": {
+  "history_steps": 600,
+  "tokens": 50196,
+  "expected_history_steps": 600
+ },
+ "G1": {
+  "pass": true,
+  "counts": {
+   "passed": 119,
+   "skipped": 2
+  },
+  "g1_tests_passed": [
+   "tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[40]",
+   "tests/test_sparse.py::test_g1_compiled_kernel_in_bf16[150]",
+   "tests/test_sparse.py::test_g1_training_step_on_cuda"
+  ],
+  "gpu_tests_skipped": [],
+  "kernel_max_abs_err": {
+   "flex_causal@5646": 0.001953125,
+   "flex_channel@5646": 0.0078125,
+   "flex_causal@15546": 0.001953125,
+   "flex_channel@15546": 0.00390625,
+   "flex_causal@30396": 0.001953125,
+   "flex_causal@50196": 0.00390625
+  }
+ },
+ "G2": {
+  "pass": false,
+  "fwd_bwd_speedup": 2.393,
+  "line": 5.0
+ },
+ "G3": {
+  "pass": false,
+  "step_speedup": 1.5237770922639318,
+  "memory_vs_dense": 1.003351487222455,
+  "lines": {
+   "speedup": 1.8,
+   "memory": 1.05
+  },
+  "compiled_graphs": {
+   "dense": "0",
+   "channel": "0"
+  }
+ },
+ "not_ok_at_longest": [],
+ "gate": {
+  "pass": false,
+  "kernel_line": 3.0
+ },
+ "files": {
+  "pytest": "logs/g0_pytest_summary.log",
+  "kernel": "kernel/20261209-054505_sparse_kernel.csv",
+  "steps": "steps/20261209-054549_sp_lora_p4_history_channel_steps.csv"
+ }
+}

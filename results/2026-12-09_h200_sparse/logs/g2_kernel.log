@@ -1,0 +1,25 @@
+{
+ "time_utc": "2026-12-09T05:45:05+00:00",
+ "python": "3.12.3",
+ "torch": "2.9.1+cu128",
+ "transformers": "4.57.3",
+ "cuda": "12.8",
+ "git_commit": "unknown",
+ "peft": "0.18.0",
+ "gpu": "NVIDIA H200",
+ "gpu_memory_gib": 139.8,
+ "gpu_count": 1
+}
+  60 steps/cycle   5646 tokens sdpa         ok    fwd    0.5539 ms  fwd+bwd    2.1014 ms  x   1.0 vs sdpa   217.51 TFLOP/s  err -  
+  60 steps/cycle   5646 tokens flex_causal  ok    fwd    1.8329 ms  fwd+bwd    4.1514 ms  x 0.506 vs sdpa    110.1 TFLOP/s  err 2.0e-03  
+  60 steps/cycle   5646 tokens flex_channel ok    fwd    1.8556 ms  fwd+bwd    4.3179 ms  x 0.487 vs sdpa     5.72 TFLOP/s  err 7.8e-03  
+ 180 steps/cycle  15546 tokens sdpa         ok    fwd    3.4487 ms  fwd+bwd   12.9512 ms  x   1.0 vs sdpa   267.54 TFLOP/s  err -  
+ 180 steps/cycle  15546 tokens flex_causal  ok    fwd    9.5858 ms  fwd+bwd   22.8442 ms  x 0.567 vs sdpa   151.68 TFLOP/s  err 2.0e-03  
+ 180 steps/cycle  15546 tokens flex_channel ok    fwd    6.9054 ms  fwd+bwd   14.5258 ms  x 0.892 vs sdpa     9.29 TFLOP/s  err 3.9e-03  
+ 360 steps/cycle  30396 tokens sdpa         ok    fwd   12.4985 ms  fwd+bwd   47.1216 ms  x   1.0 vs sdpa    281.1 TFLOP/s  err -  
+ 360 steps/cycle  30396 tokens flex_causal  ok    fwd   27.8446 ms  fwd+bwd   75.0668 ms  x 0.628 vs sdpa   176.45 TFLOP/s  err 2.0e-03  
+ 360 steps/cycle  30396 tokens flex_channel ok    fwd    14.171 ms  fwd+bwd   28.0863 ms  x 1.678 vs sdpa    16.38 TFLOP/s  err -  
+ 600 steps/cycle  50196 tokens sdpa         ok    fwd    33.717 ms  fwd+bwd  126.2746 ms  x   1.0 vs sdpa   286.06 TFLOP/s  err -  
+ 600 steps/cycle  50196 tokens flex_causal  ok    fwd   65.4954 ms  fwd+bwd  190.0036 ms  x 0.665 vs sdpa   190.11 TFLOP/s  err 3.9e-03  
+ 600 steps/cycle  50196 tokens flex_channel ok    fwd   26.5158 ms  fwd+bwd   52.7647 ms  x 2.393 vs sdpa    22.58 TFLOP/s  err -  
+results: results/kernel/20261209-054505_sparse_kernel.csv
