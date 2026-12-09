@@ -1,0 +1,28 @@
+# Results
+
+One folder per measurement session, named by date and then the GPU or the topic. Each folder holds
+the raw outputs of its runs: metrics, predictions, resolved configs, environment records
+(`*.env.json`: GPU, versions, and the git commit where the code ran from a git checkout), training
+logs and, where drawn, figures. Checkpoints and datasets are not committed.
+What each result shows, with the numbers, is in [`docs/README.md`](../docs/README.md).
+
+Tracks: **HPML A** = training memory, **HPML B** = channel block-sparse attention, **HPML T3** =
+quantization, **IBM** = does the model read the series, and the fixes.
+
+| Folder | Date | GPU | Track | What is inside | Main result | PR |
+|---|---|---|---|---|---|---|
+| [`2026-11-08_h200`](2026-11-08_h200) | Nov 8 | H200 | HPML A | `memory/`: Table 11 and the memory ladder from 1.7k to 50k tokens; `profile/`; `train/`: question-only, SoftPrompt and wavelet arms; `figures/` | one window 125.7 → 4.8 GiB (4.0 with all switches); 10-cycle 22.4 → 10.4 GiB; wavelet no effect | #2, #3 |
+| [`2026-11-10_h200`](2026-11-10_h200) | Nov 10 | H200 | HPML A, IBM | `memory/`: long-input ladder with Liger and the gradient checks; `curves/`: loss-curve comparisons (negative result); `profile/`; `train/`: full-epoch model and question-only control, with a series swap; `analysis/`: encoder probe, label ceiling, signal report; `serving/` | gradient checks pass; answers come from the statistics text; the trained encoder emits a constant | #5 |
+| [`2026-11-11_h200`](2026-11-11_h200) | Nov 11 | H200 | IBM, HPML A | `train/`: 2 × 2 collapse experiment (`x*`) and one-epoch runs (`y*`, `z0` without recomputation); `analysis/`; `figures/` | without the statistics text the encoder stays alive; switches keep 98.1% of answers | #5 |
+| [`2026-11-18_h200`](2026-11-18_h200) | Nov 18 | H200 | IBM, HPML T3 | ten trained models with series swaps, attention flow, Flamingo read-outs, token quantization; `analysis/signal_report_*.json`; `figures/` | no model reads the series for perception; position embedding std 1.0 is the collapse cause | #8 |
+| [`2026-12-07_a100`](2026-12-07_a100/README.md) | Dec 6-7 | A100 | HPML B, IBM | `performance/`: sparse kernel and step timing and the gate; `dense_eval/`; inference pilot; cycle checkpoint and channel masks | kernel 1.20×, step 1.07× at 50k; channel-level sensitivity | #11 |
+| [`2026-12-08_computed_qa_cpu`](2026-12-08_computed_qa_cpu/README.md) | Dec 8 | CPU | IBM | CPU stand-in for the computed questions: diagnosis, two changes, attention checks | main verdict passes with both changes; far-shift check fails | #12 |
+| [`2026-12-09_computed_gpu`](2026-12-09_computed_gpu/README.md) | Dec 9 | H200 | IBM | fix 1 and fix 2 on Llama-3.2-1B, 4 epochs, seed 0; question-only control; placement and condition-model reports | fix 1 works (0.488 → 0.877); fix 2 unclear (0.931) | #14 |
+| [`2026-12-09_h200_sparse`](2026-12-09_h200_sparse/README.md) | Dec 9 | H200 | HPML B | `kernel/`, `steps/`, `gate.json`, logs, `figures/` | kernel 2.39×, step 1.52× at 50k; gate not met | #15 |
+| [`2026-12-09_quantization`](2026-12-09_quantization/README.md) | Dec 9 | H200 | HPML T3 | weight and token quantization of the fix 1 model, paired with the unquantized model | 8-bit weights no loss; series tokens need their own 4-bit scale | #16 |
+| [`2026-12-09_rotation_precheck`](2026-12-09_rotation_precheck/README.md) | Dec 9 | H200 | IBM | size of the bypass vector under far shifts | rotation arm not trained | #16 |
+| [`2026-12-09_replicate_mix`](2026-12-09_replicate_mix/README.md) | Dec 9 | H200 | IBM | fix 1 with seed 1 at 4 epochs; bypass with mixed windows | at 4 epochs the arms swap; 4 epochs were too short | #19 |
+| [`2026-12-09_long_runs`](2026-12-09_long_runs/README.md) | Dec 9 | H200 | IBM | fix 1 at 8 epochs, seeds 0 and 1; paired and 4-vs-8-epoch comparisons; convergence checks; `figures/` | seed 0: 0.694 → 0.980, far shift 0.211 → 0.968 | #19 |
+| [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
+
+All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.
