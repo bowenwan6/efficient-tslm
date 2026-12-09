@@ -16,11 +16,9 @@ import json
 import random
 from pathlib import Path
 
-import torch
-
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import dataset_from_config
-from efficient_tslm.eval.attention import attention_report
+from efficient_tslm.eval.attention import attention_report, attention_shares
 from efficient_tslm.eval.computed import (
     CONDITIONS,
     condition_samples,
@@ -30,7 +28,7 @@ from efficient_tslm.eval.computed import (
     verdict,
 )
 from efficient_tslm.models import build_model
-from efficient_tslm.utils import default_device, env_info, write_json
+from efficient_tslm.utils import default_device, env_info, seed_everything, write_json
 
 
 def main() -> None:
@@ -44,29 +42,42 @@ def main() -> None:
     ap.add_argument("--question-only", default=None, help="metrics.json of the question-only control, for rule R1")
     ap.add_argument("--attention", action="store_true",
                     help="also run the attention checks (A1, A2, sink, layers) against the model before training")
+    ap.add_argument("--initial", default=None,
+                    help="the model as training started (default: checkpoint_init.pt next to the checkpoint; "
+                         "without one the model is rebuilt with the training seed)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
     cfg = load_config(args.config, args.set)
+    dataset = dataset_from_config([], cfg["data"])
+    indices = list(range(len(dataset)))
+    if args.limit and args.limit < len(indices):
+        indices = sorted(random.Random(0).sample(indices, args.limit))
+    jobs, initial = [], None
+    if args.attention and dataset.use_signal:
+        # the model as built, before any training; measured first and freed, one model in memory at a time
+        jobs = condition_samples(dataset, indices, "own")
+        seed_everything(int(cfg["train"].get("seed", 0)))   # as scripts/train.py, if there is no initial checkpoint
+        model = build_model(cfg["model"], default_device())
+        initial_path = Path(args.initial) if args.initial else Path(args.checkpoint).parent / "checkpoint_init.pt"
+        if initial_path.exists():
+            model.load_from_file(str(initial_path))
+            print(f"untrained model: {initial_path}", flush=True)
+        model.set_gradient_checkpointing(False)
+        model.eval()
+        initial = attention_shares(model, jobs, dataset.questions, args.batch_size)
+        del model
     model = build_model(cfg["model"], default_device())
     model.load_from_file(args.checkpoint)
     model.set_gradient_checkpointing(False)
     model.eval()
-    dataset = dataset_from_config([], cfg["data"])
     records = run_conditions(model, dataset, args.conditions, args.batch_size, args.limit, log=lambda m: print(m, flush=True))
     summary = summarize(records)
     control = json.loads(Path(args.question_only).read_text())["summary"] if args.question_only else None
     attention = None
-    if args.attention and dataset.use_signal:
-        torch.manual_seed(int(cfg.get("seed", 0)))
-        initial = build_model(cfg["model"], default_device())   # as built, before any training
-        initial.set_gradient_checkpointing(False)
-        initial.eval()
-        indices = list(range(len(dataset)))
-        if args.limit and args.limit < len(indices):
-            indices = sorted(random.Random(0).sample(indices, args.limit))
-        attention = attention_report(model, initial, condition_samples(dataset, indices, "own"), dataset.questions,
-                                     load_rules(), args.batch_size, log=lambda m: print(m, flush=True))
+    if initial is not None:
+        attention = attention_report(model, initial, jobs, dataset.questions, load_rules(), args.batch_size, log=lambda m: print(m, flush=True))
+    rows = attention.pop("per_question") if attention else []
     result = {"summary": summary, "rules": verdict(summary, control, attention), "attention": attention,
               "checkpoint": args.checkpoint, "use_signal": dataset.use_signal, "env": env_info()}
     out = Path(args.out or Path(args.checkpoint).parent / "computed_eval")
@@ -74,6 +85,10 @@ def main() -> None:
     with (out / "predictions.jsonl").open("w") as f:
         for r in records:
             f.write(json.dumps(r) + "\n")
+    if rows:
+        with (out / "attention_rows.jsonl").open("w") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
     write_json(out / "metrics.json", result)
     print(json.dumps({"summary": summary, "rules": result["rules"]}, indent=1))
 

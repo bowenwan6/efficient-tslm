@@ -186,19 +186,27 @@ def test_test_time_changes_are_of_kinds_training_never_makes(setup):
     assert all(seen[name] > 10 for name in computed.PERTURBATIONS), seen
 
 
+def _standin(bank, **kwargs):
+    from efficient_tslm.models.standin import build_standin, standin_texts
+
+    torch.set_num_threads(2)
+    return build_standin(standin_texts(bank), hidden=32, layers=2, heads=2, **kwargs).eval()
+
+
 @pytest.fixture(scope="module")
 def standin(setup):
-    from efficient_tslm.models.standin import build_standin, standin_texts
+    model = _standin(setup[2], level_bypass=True)
+    torch.nn.init.normal_(model.projector.level.linear.weight, std=0.5)   # as if trained: the bypass starts at zero
+    return model
 
+
+def test_level_bypass_starts_as_the_plain_model_and_carries_the_scale_once_trained(setup, standin):
     path, _, bank, questions = setup
-    torch.set_num_threads(2)
-    return build_standin(standin_texts(bank), hidden=32, layers=2, heads=2, level_bypass=True).eval()
-
-
-def test_level_bypass_tells_a_series_from_twice_that_series(setup, standin):
-    from efficient_tslm.models.standin import build_standin, standin_texts
-
-    plain = build_standin(standin_texts(setup[2]), hidden=32, layers=2, heads=2).eval()
+    plain, fresh = _standin(bank), _standin(bank, level_bypass=True)
+    ds = computed.ComputedQADataset(questions[:4], bank, path)
+    batch = [ds[i] for i in range(4)]
+    with torch.no_grad():
+        assert torch.equal(plain.pad_and_apply_batch(batch)[0], fresh.pad_and_apply_batch(batch)[0])   # zero at the start
     x = torch.randn(4, 600)
 
     def change(model):
@@ -207,7 +215,126 @@ def test_level_bypass_tells_a_series_from_twice_that_series(setup, standin):
         return float(((b - a).norm(dim=-1) / a.norm(dim=-1)).mean())
 
     assert change(plain) < 0.15 < change(standin)
-    assert "level.weight" in standin.projector.state_dict()
+    state = fresh.projector.state_dict()
+    assert {"level.linear.weight", "level.center", "level.scale", "level.fitted"} <= set(state)
+    assert not bool(state["level.fitted"])
+    fresh.fit_level_statistics(batch)
+    level = fresh.projector.level
+    feats = level.features(torch.cat([b["time_series"] for b in batch]))
+    z = (feats - level.center) / level.scale
+    assert bool(level.fitted) and z.mean((0, 1)).abs().max() < 1e-4 and (z.std((0, 1)) - 1).abs().max() < 0.05
+
+
+def _condition_windows(n=300, seed=0):
+    """Channels 4.. are a function of the four condition channels plus a small own part."""
+    rng = np.random.default_rng(seed)
+    w = rng.normal(size=(n, 1, 4)) + 0.1 * rng.normal(size=(n, 600, 4))
+    mix = np.random.default_rng(99).normal(size=(4, CHANNELS - 4))
+    own = 0.3 * rng.normal(size=(n, 1, CHANNELS - 4))
+    rest = np.tanh(w @ mix) + own
+    return np.concatenate([w, rest], axis=2).astype(np.float32), own[:, 0]
+
+
+def test_condition_model_explains_the_shared_part_and_leaves_the_own_part():
+    from efficient_tslm.models.bypass import ConditionModel
+
+    train, _ = _condition_windows(300, 0)
+    test, own = _condition_windows(100, 1)
+    model = ConditionModel.fit(train, steps=600, hidden=32)
+    assert not any(p.requires_grad for p in model.parameters())
+    assert model.explained(test)[4:].min() > 0.5
+    series = torch.as_tensor(test).transpose(1, 2)                       # [n, channels, steps]
+    residual = model.residual(series)
+    assert residual[:, :4].abs().max() == 0                              # condition channels predict themselves
+    got = residual[:, 4:].mean(-1).numpy()
+    assert np.corrcoef(got.ravel(), own.ravel())[0, 1] > 0.8             # the own part is what is left
+    shifted = series.clone()
+    shifted[:, 10] += 0.7                                                # a shift of one channel shows up one to one
+    delta = model.residual(shifted) - residual
+    assert torch.allclose(delta[:, 10], torch.full_like(delta[:, 10], 0.7), atol=1e-5) and delta[:, :10].abs().max() == 0
+    padded = train.copy()
+    padded[:50, 300:] = 0                                                # padding steps are left out of the fit
+    again = ConditionModel.fit(padded, steps=50, hidden=32)
+    assert float(again.in_scale.min()) > 0.5
+
+
+def test_residual_reaches_the_tokens_of_the_channel_it_belongs_to(setup):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:40], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    condition = ConditionModel.fit(windows, steps=200, hidden=16)
+    model = _standin(bank, level_bypass=True, condition=condition)
+    assert model.projector.level.linear.in_features == 4
+    model.fit_level_statistics([ds[i] for i in range(8)])
+    torch.nn.init.zeros_(model.projector.level.linear.weight)
+    with torch.no_grad():
+        model.projector.level.linear.weight[:, 2:].normal_(std=0.5)     # only the residual features count
+    from efficient_tslm.eval.flow import SERIES, prompt_kinds
+
+    i = next(k for k, q in enumerate(ds.questions) if q["type"] == "level" and q["channels"][0] >= 4)
+    c = ds.questions[i]["channels"][0]
+    own, moved = ds.sample(i), ds.sample(i, shift=0.8)
+    kinds, channels = prompt_kinds(model, own)
+    with torch.no_grad():
+        a, b = model.pad_and_apply_batch([own])[0][0], model.pad_and_apply_batch([moved])[0][0]
+        base = _standin(bank).pad_and_apply_batch([own, moved])[0]
+    diff = (b - a).norm(dim=-1)
+    encoder_only = (base[1] - base[0]).norm(dim=-1)
+    touched = (kinds == SERIES) & (channels == c)
+    assert (diff[touched] > encoder_only[touched] + 1e-3).all() and diff[~touched].max() < 1e-5
+    # a batch of two is lined up sample by sample
+    with torch.no_grad():
+        both = model.pad_and_apply_batch([own, moved])[0]
+    assert torch.allclose(both[0, : len(a)], a, atol=1e-5) and torch.allclose(both[1, : len(b)], b, atol=1e-5)
+
+
+def test_engine_blocks_keep_runs_of_rows_together():
+    flags = {i: 0.5 for i in range(1, 40)} | {i: -1.2 for i in range(40, 55)} | {i: 0.5 for i in range(55, 100)} | {i: 0.0 for i in range(100, 130)}
+    blocks = computed.engine_blocks(flags)
+    assert [(b[0], b[-1]) for b in blocks] == [(1, 39), (40, 54), (55, 99), (100, 129)]
+    train, test = computed.split_blocks(blocks, 0.3, seed=1)
+    assert set(train) | set(test) == set(flags) and not set(train) & set(test) and len(test) >= 0.3 * len(flags)
+    for b in blocks:
+        assert set(b) <= set(train) or set(b) <= set(test)
+    window = np.ones((600, CHANNELS), dtype=np.float32)
+    assert not computed.is_padded(window)
+    window[400:] = 0
+    assert computed.is_padded(window)
+
+
+def test_arms_are_compared_per_question(tmp_path):
+    import json
+
+    from efficient_tslm.eval.computed import compare_arms, load_rules
+
+    def write(name, far_follow, drop, share, level_accuracy):
+        d = tmp_path / name
+        d.mkdir()
+        with (d / "predictions.jsonl").open("w") as f:
+            for i in range(400):
+                f.write(json.dumps({"index": i, "condition": "far", "type": "level", "asked_channel": 0 if i % 4 == 0 else 7,
+                                    "own_reference": "a", "reference": "c", "prediction": "c" if i % 100 < far_follow * 100 else "a"}) + "\n")
+        with (d / "attention_rows.jsonl").open("w") as f:
+            for i in range(400):
+                f.write(json.dumps({"index": i, "type": "level", "asked_share": share + 0.001 * (i % 7), "correct": True,
+                                    "correct_asked_series_masked": i % 100 >= drop * 100}) + "\n")
+        own = {k: {"accuracy": level_accuracy, "chance": 0.25} for k in ("level", "highest", "change", "pooled")}
+        (d / "metrics.json").write_text(json.dumps({"summary": {"own": own}}))
+        return d
+
+    rules = load_rules()
+    a = write("a", 0.20, 0.10, 0.10, 0.55)
+    better = compare_arms(a, write("b1", 0.50, 0.30, 0.20, 0.55), rules, condition_channels=(0, 1, 2, 3))
+    assert better["verdict"] == "works" and better["far_shift_follow"]["B_minus_A"] == pytest.approx(0.30)
+    assert better["far_shift_follow_not_a_condition_channel"]["questions"] == 300
+    same = compare_arms(a, write("b2", 0.20, 0.10, 0.10, 0.55), rules)
+    assert same["verdict"] == "does not work" and not same["checks"]["far_shift_gain"]
+    worse_accuracy = compare_arms(a, write("b3", 0.50, 0.30, 0.20, 0.40), rules)
+    assert worse_accuracy["verdict"] == "unclear" and not worse_accuracy["checks"]["accuracy_kept"]
+    nothing_learned = compare_arms(write("a4", 0.2, 0.1, 0.1, 0.27), write("b4", 0.5, 0.3, 0.2, 0.30), rules)
+    assert nothing_learned["verdict"] == "unclear"
 
 
 def test_series_mask_cuts_every_path_from_the_series_to_the_answer(setup, standin):
@@ -279,3 +406,77 @@ def test_a_config_with_task_computed_gets_the_question_file(setup, tmp_path):
     assert len(dataset_from_config([], data)) == 10
     blind = dataset_from_config([], {**data, "use_signal": False}, train=True)
     assert not blind.use_signal and blind[0]["time_series"] == []
+
+
+def test_bypass_and_condition_model_survive_a_checkpoint(setup, make_model, tmp_path):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:12], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    condition = ConditionModel.fit(windows, steps=50, hidden=16)
+    condition.save(tmp_path / "condition.pt")
+
+    def build(fitted):
+        model = make_model(patch_size=60)   # same base language model; the checkpoint holds the rest
+        model.enable_level_bypass(ConditionModel.load(tmp_path / "condition.pt") if fitted else ConditionModel(CHANNELS, hidden=16).freeze())
+        return model
+
+    first = build(True)
+    first.fit_level_statistics([ds[i] for i in range(6)])
+    with torch.no_grad():
+        first.projector.level.linear.weight.normal_(std=0.3)
+    names = {n for g in first.parameter_groups() for n, p in first.named_parameters() if any(p is q for q in g["params"])}
+    assert "projector.level.linear.weight" in names and not any("condition" in n for n in names)   # the condition model stays frozen
+    first.store_to_file(str(tmp_path / "checkpoint.pt"))
+    second = build(False)
+    with torch.no_grad():   # everything the checkpoint must restore starts out different
+        for p in [*second.encoder.parameters(), *second.projector.parameters()]:
+            p.add_(0.1)
+    second.load_from_file(str(tmp_path / "checkpoint.pt"))
+    level = second.projector.level
+    assert bool(level.fitted) and torch.equal(level.center, first.projector.level.center)
+    batch = [ds[i] for i in range(3)]
+    with torch.no_grad():
+        assert torch.allclose(first.pad_and_apply_batch(batch)[0], second.pad_and_apply_batch(batch)[0], atol=1e-6)
+    loss = first.compute_loss([{**b, "answer": b["answer"] + "</s>"} for b in batch])
+    loss.backward()
+    assert first.projector.level.linear.weight.grad.abs().sum() > 0
+    assert all(p.grad is None for p in first.projector.level.condition.parameters())
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU: devices and bf16 of the attention checks")
+def test_attention_checks_run_on_a_gpu_in_bf16(setup, make_model, tmp_path):
+    from efficient_tslm.eval import attention as att
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:6], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    model = make_model(patch_size=60, device="cuda", attn="sdpa")
+    model.enable_level_bypass(ConditionModel.fit(windows, steps=20, hidden=16))
+    model.fit_level_statistics([ds[i] for i in range(4)])
+    model.set_bf16_compute(True)
+    model.eval()
+    jobs = [(i, ds.sample(i)) for i in range(6)]
+    report = att.attention_report(model, model, jobs, ds.questions, att_rules(), batch_size=3, log=lambda m: None)
+    assert report["A1"]["plain"]["difference"] == 0 and len(report["per_question"]) == 6
+    loss = model.compute_loss([{**s, "answer": s["answer"] + "</s>"} for _, s in jobs[:2]])
+    assert torch.isfinite(loss)
+
+
+def test_bypass_leaves_initial_weights_and_batch_order_alone(setup, make_model, tmp_path):
+    from efficient_tslm.models.bypass import ConditionModel
+
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:12], bank, path)
+    windows = np.stack([ds.reader.read((q["window"],)) for q in ds.questions])
+    ConditionModel.fit(windows, steps=20, hidden=16).save(tmp_path / "condition.pt")
+    draws = []
+    for arm in ("plain", "bypass", "residual"):
+        model = make_model(patch_size=60, seed=0)
+        if arm != "plain":
+            model.enable_level_bypass(ConditionModel.load(tmp_path / "condition.pt") if arm == "residual" else None)
+        draws.append((torch.cat([p.detach().flatten() for p in model.encoder.parameters()]), torch.rand(4)))
+    for weights, after in draws[1:]:
+        assert torch.equal(weights, draws[0][0]) and torch.equal(after, draws[0][1])
