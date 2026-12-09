@@ -333,6 +333,10 @@ def test_arms_are_compared_per_question(tmp_path):
     assert same["verdict"] == "does not work" and not same["checks"]["far_shift_gain"]
     worse_accuracy = compare_arms(a, write("b3", 0.50, 0.30, 0.20, 0.40), rules)
     assert worse_accuracy["verdict"] == "unclear" and not worse_accuracy["checks"]["accuracy_kept"]
+    assert worse_accuracy["reason"].endswith("checks not passed: accuracy_kept")
+    far_only = compare_arms(a, write("b5", 0.50, 0.10, 0.10, 0.55), rules)
+    assert far_only["verdict"] == "unclear" and far_only["checks"]["far_shift_gain"]
+    assert far_only["reason"].endswith("checks not passed: asked_mask_drop_gain, asked_share_gain")
     nothing_learned = compare_arms(write("a4", 0.2, 0.1, 0.1, 0.27), write("b4", 0.5, 0.3, 0.2, 0.30), rules)
     assert nothing_learned["verdict"] == "unclear"
 
