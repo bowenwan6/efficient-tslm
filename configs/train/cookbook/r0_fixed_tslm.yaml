@@ -1,0 +1,17 @@
+# Cookbook rung 0 (docs/cookbook/README.md): our fixed TSLM with the training path as OpenTSLM
+# releases it. The model is fix 1 (sp_computed_qa_bypass.yaml): 60 samples per token, position
+# embedding std 0.02, no statistics text, values as stored, level bypass. Every memory switch is
+# off: eager attention, logits over the whole vocabulary at every position, no checkpointing, LoRA
+# computed in fp32. Each later rung inherits the one before it and changes one thing.
+inherit: ../sp_computed_qa_bypass.yaml
+name: r0_fixed_tslm
+model:
+  attn: eager
+  loss: full
+  gradient_checkpointing: false
+  encoder_checkpointing: false
+  tiled_mlp_chunk: null
+  bf16_compute: false
+  liger: false
+train:
+  num_workers: 4

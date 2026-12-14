@@ -583,3 +583,23 @@ def test_mixed_windows_reach_training_samples_only(setup, tmp_path):
     assert train.mix_others_share == 0.5 and test.mix_others_share == 0.0
     assert all(test.mix_window(i) is None for i in range(len(test)))
     assert any(train.mix_window(i) is not None for i in range(len(train)))
+
+
+def test_a_channel_masked_model_is_evaluated_under_its_mask(setup):
+    path, _, bank, questions = setup
+    ds = computed.ComputedQADataset(questions[:5], bank, path)
+    calls = {"sparse": 0, "batched": 0}
+
+    class Masked:
+        sparse_mask = "channel"
+
+        def generate_sparse(self, sample, max_new_tokens=4):
+            calls["sparse"] += 1
+            return "a"
+
+        def generate_left_padded(self, batch, max_new_tokens=4):
+            calls["batched"] += 1
+            return ["a"] * len(batch)
+
+    records = run_conditions(Masked(), ds, ("own",), batch_size=2)
+    assert len(records) == 5 and calls == {"sparse": 5, "batched": 0}

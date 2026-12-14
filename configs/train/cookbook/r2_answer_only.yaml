@@ -1,0 +1,6 @@
+# Rung 2: logits only at the answer positions. Same loss (the prompt positions carry no labels),
+# without a [tokens x 128,256] logit tensor for the whole prompt.
+inherit: r1_sdpa.yaml
+name: r2_answer_only
+model:
+  loss: answer_only
