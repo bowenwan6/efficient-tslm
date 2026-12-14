@@ -1,0 +1,6 @@
+# Rung 4: the LoRA branch computed in bf16 under autocast (the frozen weights stay as loaded).
+# A precision change: small differences in loss and gradients are expected.
+inherit: r3_grad_ckpt.yaml
+name: r4_bf16_lora
+model:
+  bf16_compute: true

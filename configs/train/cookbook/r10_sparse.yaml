@@ -1,0 +1,9 @@
+# Rung 10, last: channel block-sparse attention (FlexAttention). A channel's line and series tokens
+# see the header and their own channel only; the header, the question and the answer see
+# everything. This changes the model, not only the memory, so it is judged by accuracy too.
+# Set `inherit:` to the last dense rung you kept before running it.
+inherit: r8_fused_loss.yaml
+name: r10_sparse
+model:
+  attn: flex_channel
+  sparse: {mask: channel, block: 128, pad_multiple: 128}

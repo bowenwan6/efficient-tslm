@@ -1,0 +1,6 @@
+# Rung 8: Liger's fused linear + cross-entropy at the answer positions: the logits are never
+# materialised. The answers are a few tokens long, so expect little saving.
+inherit: r7_liger.yaml
+name: r8_fused_loss
+model:
+  loss: fused

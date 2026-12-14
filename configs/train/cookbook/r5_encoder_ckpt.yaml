@@ -1,0 +1,5 @@
+# Rung 5: checkpointing in the time-series encoder too (its 6 transformer layers).
+inherit: r4_bf16_lora.yaml
+name: r5_encoder_ckpt
+model:
+  encoder_checkpointing: true
