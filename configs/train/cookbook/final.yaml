@@ -1,0 +1,9 @@
+# The final run: the rungs you kept, at least 10 epochs. Set `inherit:` to the last dense rung you
+# kept, or to r10_sparse.yaml if the channel mask passed its accuracy check. Every rung file only
+# changes its own switch, so a dropped rung is left out by pointing the next rung's `inherit:` past
+# it (docs/cookbook/README.md, step 5).
+inherit: r8_fused_loss.yaml
+name: final
+train:
+  epochs: 10              # 10 x 3,474 = 34,740 steps at batch 8
+  save_every: 3474        # write checkpoint.pt once per epoch (weights only: a run cannot resume)

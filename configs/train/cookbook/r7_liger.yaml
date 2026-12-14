@@ -1,0 +1,6 @@
+# Rung 7: Liger-Kernel's fused RMSNorm, SwiGLU and RoPE kernels (pip install liger-kernel; needs
+# a CUDA GPU and Triton). A kernel change: small differences are expected.
+inherit: r6_tiled_mlp.yaml
+name: r7_liger
+model:
+  liger: true

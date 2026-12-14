@@ -64,6 +64,10 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = load_config(args.config, args.set)
+    if args.attention and cfg["model"].get("sparse"):
+        # the attention checks run every layer with dense (eager) attention and their own masks, so
+        # on a model trained with the channel mask they would measure a different model
+        ap.error("--attention is for dense models; evaluate a channel-masked model without it")
     dataset = dataset_from_config([], cfg["data"])
     indices = list(range(len(dataset)))
     if args.limit and args.limit < len(indices):

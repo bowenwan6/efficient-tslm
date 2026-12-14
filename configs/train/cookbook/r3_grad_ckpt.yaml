@@ -1,0 +1,6 @@
+# Rung 3: gradient checkpointing in Llama. Each decoder layer keeps only its input and is
+# recomputed in the backward pass: less memory, more time.
+inherit: r2_answer_only.yaml
+name: r3_grad_ckpt
+model:
+  gradient_checkpointing: true

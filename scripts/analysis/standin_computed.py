@@ -216,7 +216,7 @@ def main() -> None:
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     if args.command == "compare":
-        if args.section == "quant_runs":   # a quantized evaluation against the same model unquantized
+        if args.section in ("quant_runs", "cookbook"):   # accuracy lost by B against A, predictions only
             result = compare_quantized(args.out, args.against, section=args.section)
         else:
             result = compare_arms(args.out, args.against, condition_channels=CONDITION_CHANNELS, section=args.section)

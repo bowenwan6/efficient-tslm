@@ -394,3 +394,19 @@ long_runs:
   min_seeds: 3
   min_runs_each_side: 2
   converge_delta: 0.02
+
+# ---- Cookbook (docs/cookbook/README.md): adding the memory switches one at a time to fix 1 on a
+# 24 GB GPU. Added on 2026-12-14, before any cookbook run. Used with
+#   python scripts/analysis/standin_computed.py compare --section cookbook --out A --against B
+# (compare_quantized: needs predictions.jsonl only, so it also works for a channel-masked model,
+# whose evaluation has no attention checks). loss = A's accuracy minus B's on the questions with
+# their own series, pooled, with its 95% paired bootstrap interval. "no loss": the whole interval is
+# at or below loss_tolerance; "loss": the whole interval is above it; otherwise "unclear".
+# Two comparisons, each between two one-epoch runs with the same seed and data order:
+#   dense stack  A = the first rung that trains, B = the last dense rung kept. "no loss": keep the
+#                stack. "loss" or "unclear": find the rung that costs accuracy (cookbook step 5).
+#   sparse       A = the last dense rung kept, B = the channel mask on top of it. Keep the mask only
+#                if "no loss" and it saves memory or time by the cookbook's keep rule.
+cookbook:
+  loss_tolerance: 0.03
+  shift_condition: far

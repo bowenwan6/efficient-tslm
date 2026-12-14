@@ -1,0 +1,6 @@
+# Rung 1: PyTorch scaled_dot_product_attention instead of eager attention. Same maths; the
+# attention probabilities of every head and layer are no longer stored for the backward pass.
+inherit: r0_fixed_tslm.yaml
+name: r1_sdpa
+model:
+  attn: sdpa
