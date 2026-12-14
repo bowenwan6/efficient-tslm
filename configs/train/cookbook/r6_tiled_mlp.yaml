@@ -1,0 +1,7 @@
+# Rung 6: every decoder MLP runs over chunks of the sequence. The long-input configs use 4096
+# tokens per chunk; these prompts are about 600 tokens long, so a chunk of 128 is used to make the
+# switch do anything at all. Expect little or no saving at this length.
+inherit: r5_encoder_ckpt.yaml
+name: r6_tiled_mlp
+model:
+  tiled_mlp_chunk: 128

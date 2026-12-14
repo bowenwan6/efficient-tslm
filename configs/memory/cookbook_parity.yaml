@@ -1,0 +1,36 @@
+# Cookbook rung check 1 (docs/cookbook/README.md): loss and gradients of one training step, same
+# weights and input, for every rung of configs/train/cookbook. Run with scripts/check_grads.py; a
+# rung that cannot run on this machine is printed as "skipped". One engine window: 600 points per
+# channel, 330 time-series tokens at 60 samples per token.
+# Rules, fixed before any cookbook run (the tolerances of docs/README.md section 3.5), each rung
+# against the rung before it:
+#   recompute-only rungs (r2 answer_only, r3 grad_ckpt, r5 encoder_ckpt, r6 tiled_mlp):
+#     loss change <= 0.01%, every gradient group's relative L2 change <= 1%
+#   kernel or precision rungs (r1 sdpa, r4 bf16_lora, r7 liger, r8 fused_loss):
+#     loss change <= 0.5%, every gradient group's relative L2 change <= 5%
+# The rung after a dropped rung is compared with the rung before the dropped one (edit `runs:`).
+name: cookbook_parity
+model:
+  llm_id: meta-llama/Llama-3.2-1B
+  patch_size: 60
+  max_patches: 1024
+  pos_init_std: 0.02
+  level_bypass: true
+  lora: {enabled: true, r: 16, alpha: 32, dropout: 0.0}
+  layout: packed
+  attn: eager
+  loss: full
+  gradient_checkpointing: false
+measure: {warmup: 1, steps: 3, seed: 0}
+inputs: {kind: enginemt_like, channels: 33, lengths: [600]}
+stop_after_failure: false
+runs:
+  - {name: r0_fixed_tslm}
+  - {name: r1_sdpa, attn: sdpa}
+  - {name: r2_answer_only, attn: sdpa, loss: answer_only}
+  - {name: r3_grad_ckpt, attn: sdpa, loss: answer_only, gradient_checkpointing: true}
+  - {name: r4_bf16_lora, attn: sdpa, loss: answer_only, gradient_checkpointing: true, bf16_compute: true}
+  - {name: r5_encoder_ckpt, attn: sdpa, loss: answer_only, gradient_checkpointing: true, bf16_compute: true, encoder_checkpointing: true}
+  - {name: r6_tiled_mlp, attn: sdpa, loss: answer_only, gradient_checkpointing: true, bf16_compute: true, encoder_checkpointing: true, tiled_mlp_chunk: 128}
+  - {name: r7_liger, attn: sdpa, loss: answer_only, gradient_checkpointing: true, bf16_compute: true, encoder_checkpointing: true, tiled_mlp_chunk: 128, liger: true}
+  - {name: r8_fused_loss, attn: sdpa, loss: fused, gradient_checkpointing: true, bf16_compute: true, encoder_checkpointing: true, tiled_mlp_chunk: 128, liger: true}

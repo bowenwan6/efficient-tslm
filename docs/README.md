@@ -782,6 +782,7 @@ Checkpoints are not in the repository.
 | `sp_lora_p4.yaml`, `sp_lora_p4_history.yaml`, `sp_lora_p4_history_channel.yaml` | 4 samples per token; full history dense and with the channel mask |
 | `sp_computed_qa.yaml`, `_bypass`, `_bypass_mix`, `_residual` | computed questions: released, fix 1, mixed windows, fix 2 |
 | `sp_stage3_cycle.yaml`, `sp_encoder_only_p60.yaml` | cycle checkpoint (A100); encoder-only fine-tuning |
+| `configs/train/cookbook/r0_fixed_tslm.yaml` … `r10_sparse.yaml`, `final.yaml`, `configs/memory/cookbook_parity.yaml` | the fix 1 model with the memory optimizations added one at a time, for a 24 GB GPU ([cookbook](cookbook/README.md)) |
 | `configs/eval/computed_rules.yaml` | every pre-set rule of the IBM track |
 
 ---

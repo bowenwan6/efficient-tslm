@@ -88,11 +88,17 @@ def run_conditions(model, dataset: ComputedQADataset, conditions=CONDITIONS, bat
     if limit and limit < len(indices):
         indices = sorted(random.Random(seed).sample(indices, limit))
     records = []
+    # a model trained with the channel mask answers under it, one question at a time
+    # (generate_sparse); the batched path would prefill with dense attention
+    masked = bool(getattr(model, "sparse_mask", None))
     for condition in conditions:
         jobs = condition_samples(dataset, indices, condition, seed)
         for start in range(0, len(jobs), batch_size):
             chunk = jobs[start : start + batch_size]
-            preds = model.generate_left_padded([s for _, s in chunk], max_new_tokens=4)
+            if masked:
+                preds = [model.generate_sparse(s, max_new_tokens=4) for _, s in chunk]
+            else:
+                preds = model.generate_left_padded([s for _, s in chunk], max_new_tokens=4)
             for (i, s), pred in zip(chunk, preds):
                 letters = parse_options(pred)
                 records.append({
