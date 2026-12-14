@@ -334,6 +334,10 @@ make split         # rebuild data/splits/clean_v1.json and print its statistics
 
 ## Reproducing the results
 
+**Training our fixed model on a 24 GB GPU.** [`docs/cookbook/README.md`](docs/cookbook/README.md)
+walks through installing, the data, adding the memory optimizations to the fix 1 model one at a
+time (rung configs in `configs/train/cookbook/`), and a final 10-epoch run with its evaluation.
+
 Each command writes its outputs, its resolved config, the software versions, the GPU and (in a git
 checkout) the git commit into one folder. The results folder of each experiment has the exact commands it ran.
 
