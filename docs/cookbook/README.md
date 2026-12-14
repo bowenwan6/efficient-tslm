@@ -19,10 +19,14 @@ you train the final model with what you kept for at least 10 epochs and evaluate
 3. The final run trains for at least 10 epochs, or until it converges if you have the time, and
    its accuracy is in the range we got on an H200 (section 8.3).
 
-Expect problems. None of this has been run on a 30-series card. Some optimizations were only
-tested on an H200, and some combinations were never run on any GPU (section 10). When a trial run
-fails, stop, write down what happened, and fix it or drop that optimization (section 9) before
-you go on.
+**Expect to debug.** This guide is a starting point, not a recipe that is known to work end to
+end. None of it has run on a 30-series card. Some optimizations were only tested on an H200, and
+several combinations were never trained on any GPU (section 13). Some rungs will probably fail on
+your card, or give numbers that look wrong. Finding and fixing those problems is part of the job,
+and the reason the optimizations go in one at a time: when a rung breaks, the cause is the one
+change that rung made. When a trial run fails, stop, write down the error and what you tried, and
+fix it or drop that optimization (section 12) before you go on. Commands and file names may also
+need small corrections; tell us about them.
 
 ## Contents
 
@@ -692,9 +696,10 @@ Be careful with these, and report what you find:
 - A tiled MLP chunk of 128 tokens has only run on a CPU. On the H200 we used 4,096 tokens on inputs
   of 10,000 tokens or more.
 
-All rungs, the comparison and the evaluation commands were run end to end on a CPU with a tiny
-random Llama and fake data, which only shows that the commands work. Liger rungs could not run
-there.
+What we did check: the dense rungs, the sparse rung, the question-only control, the evaluation,
+the comparison and the one-question snippet ran on a CPU with a tiny random Llama and fake data.
+That only shows that the code paths start and finish. Liger (rungs 7 and 8) cannot run on a CPU,
+and nothing here says anything about memory, speed or accuracy on your GPU.
 
 ---
 
