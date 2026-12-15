@@ -1,5 +1,7 @@
 # RTX 3090 reverse ablation
 
+On a single RTX 3090 at microbatch 8, disabling MLP tiling improved throughput by 33.2% and raised peak reserved VRAM by 0.26 GiB. The one-epoch accuracy check passed for seed 0 and failed for seed 1.
+
 ## What ran
 
 - Ran a 20-step `r6` smoke test, then screened five single changes and one combined configuration on one RTX 3090. Each screening arm ran 300 steps with seed 0, microbatch 1, gradient accumulation 8, and matching sample order.
@@ -26,5 +28,3 @@ At microbatch 8, both configurations fit on one 24 GiB RTX 3090. Disabling tilin
 | ---: | --- | --- | --- | --- |
 | 0 | 43.3% → 50.6% | 16.6% → 11.0% | 44.5% → 52.7% | No loss |
 | 1 | 50.8% → 43.0% | 14.9% → 17.0% | 55.0% → 47.5% | Loss |
-
-`no_tiles` improved throughput, and the seed 1 accuracy loss leaves the quality gate open.
