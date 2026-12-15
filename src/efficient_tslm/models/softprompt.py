@@ -659,7 +659,7 @@ def _checkpointed(fn, *args, **kwargs):
 def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
     """Build from the ``model:`` section of a config.
 
-    Keys: llm_id, attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
+    Keys: llm_id, llm_dtype (bfloat16 or float32), attn, patch_size, max_patches, lora {enabled, r, alpha, dropout, targets},
     gradient_checkpointing, loss, layout, and the extra memory switches bf16_compute,
     encoder_checkpointing, liger, tiled_mlp_chunk, level_bypass (with condition_residual: a
     file from scripts/fit_condition_model.py), deepstack {encoder_layers}. ``attn: flex_channel`` with
@@ -673,12 +673,17 @@ def build_model(cfg: dict, device: str) -> EfficientSoftPrompt:
         return build_flamingo(cfg, device)
     if cfg.get("attn") == sparse.ATTN_NAME:
         sparse.register()
+    dtype_name = cfg.get("llm_dtype", "bfloat16")
+    llm_dtypes = {"bfloat16": torch.bfloat16, "float32": torch.float32}
+    if dtype_name not in llm_dtypes:
+        raise ValueError(f"Unsupported LLM dtype {dtype_name!r}; expected bfloat16 or float32")
     model = EfficientSoftPrompt(
         cfg.get("llm_id", "meta-llama/Llama-3.2-1B"),
         device,
         attn_implementation=cfg.get("attn", "eager"),
         patch_size=int(cfg.get("patch_size", 4)),
         max_patches=int(cfg.get("max_patches", 1024)),
+        torch_dtype=llm_dtypes[dtype_name],
     )
     lora = cfg.get("lora", {}) or {}
     if lora.get("enabled", True):
