@@ -1,15 +1,50 @@
-# RTX 3090 experiments, December 14–15, 2026
+# RTX 3090 reverse ablation, December 14–15, 2026
 
-This package covers the 20-step smoke, the 300-step r6/no_tiles comparison,
-reverse ablation, the microbatch-8 benchmark, and the two-seed one-epoch quality comparison.
-The training code was based on repository commit ee29038.
+Single RTX 3090 runs based on repository commit `ee29038`. Memory figures are peak reserved GPU memory. Throughput is in samples per second.
 
-The ZIP preserves the original layout. Place run3090.py at the repository root for
-run_ablation.py, which imports it. The script subdirectories and the dense/no_tiles
-folders should stay alongside one another in a scratch directory. Pass the path to
-the repository to the scripts. Before rerunning, replace the recorded local model
-path with the local Llama-3.2-1B model and make the dataset available under data/.
-Use a fresh output folder so that the bundled results are preserved.
+## Smoke and reverse ablation
 
-The ZIP includes original run configurations, CSV traces, logs, evaluation metrics,
-paired verdicts, and per-example predictions. Model weights and checkpoints are omitted.
+The initial `r6` smoke test completed 20 optimizer steps and 160 samples at 3.00 GiB peak reserved. The 300-step comparisons below used seed 0, microbatch 1, gradient accumulation 8, and matched sample order.
+
+| Configuration | Optimization removed | Peak reserved (GiB) | Samples/s |
+|---|---|---:|---:|
+| `r6` | Reference | 3.00 | 2.38 |
+| `no_tiles` | MLP tiling | 3.04 | 4.60 |
+| `no_encoder_gc` | Encoder gradient checkpointing | 3.00 | 2.54 |
+| `no_gc` | Gradient checkpointing | 3.26 | 2.92 |
+| `no_bf16` | BF16 | 3.02 | 2.38 |
+| `full_logits` | Selective logits | 5.25 | 2.42 |
+| `no_sdpa` | SDPA | 3.20 | 2.22 |
+| `combined` | MLP tiling and encoder gradient checkpointing | 3.04 | 4.43 |
+
+Throughput for `no_gc` is provisional because the GPU was shared during that run.
+
+## Microbatch 8
+
+| Phase | `r6` peak GiB | `no_tiles` peak GiB | `r6` samples/s | `no_tiles` samples/s |
+|---|---:|---:|---:|---:|
+| Smoke, 20 steps | 3.66 | 3.92 | 7.23 | 9.45 |
+| Benchmark, 300 steps | 3.66 | 3.92 | 7.57 | 10.08 |
+
+Removing MLP tiling increased throughput by 33.2% and peak reserved memory by 0.26 GiB in the 300-step comparison.
+
+## One-epoch quality
+
+Each arm trained for 3,474 optimizer steps at microbatch 8. Within each seed, both arms used the same sample order and training schedule.
+
+| Seed | Configuration | Own accuracy | Far follows | Swap follows | Cookbook accuracy verdict |
+|---:|---|---:|---:|---:|---|
+| 0 | `r6` | 43.3% | 16.6% | 44.5% | Reference |
+| 0 | `no_tiles` | 50.6% | 11.0% | 52.7% | No loss |
+| 1 | `r6` | 50.8% | 14.9% | 55.0% | Reference |
+| 1 | `no_tiles` | 43.0% | 17.0% | 47.5% | Loss |
+
+The accuracy verdict for `no_tiles` varied by seed. The `no_encoder_gc` and combined runs completed resource measurements. Their quality evaluations are pending. The seed 0 near, scale, and lower perturbation results are in [quality-results.md](quality-results.md).
+
+## Code and run artifacts
+
+- [run3090.py](run3090.py), [run_ablation.py](run_ablation.py), [run_batch.py](run_batch.py), and [run_quality.py](run_quality.py) are the scripts used for these runs.
+- [run-artifacts.zip](run-artifacts.zip) preserves the run directory layout, configurations, CSV traces, logs, evaluation metrics, paired verdicts, per-example predictions, and progress scripts. Model weights and checkpoints are omitted.
+- [Ablation notes](ablation-results.md), [batch notes](batch-results.md), and [quality notes](quality-results.md) contain the original result summaries.
+
+To reproduce the runs, place `run3090.py` at the repository root, use a fresh output directory, point the scripts to the repository, and update the recorded model and data paths for your machine.
