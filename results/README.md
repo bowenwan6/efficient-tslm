@@ -4,6 +4,7 @@ One folder per measurement session, named by date and then the GPU or the topic.
 the raw outputs of its runs: metrics, predictions, resolved configs, environment records
 (`*.env.json`: GPU, versions, and the git commit where the code ran from a git checkout), training
 logs and, where drawn, figures. Checkpoints and datasets are not committed.
+The [evaluation index](../docs/evaluation/README.md) summarizes the recent ablations and links to the evaluation scripts.
 What each result shows, with the numbers, is in [`docs/README.md`](../docs/README.md).
 
 Tracks: **HPML A** = training memory, **HPML B** = channel block-sparse attention, **HPML T3** =
@@ -23,6 +24,9 @@ quantization, **IBM** = does the model read the series, and the fixes.
 | [`2026-12-09_rotation_precheck`](2026-12-09_rotation_precheck/README.md) | Dec 9 | H200 | IBM | size of the bypass vector under far shifts | rotation arm not trained | #16 |
 | [`2026-12-09_replicate_mix`](2026-12-09_replicate_mix/README.md) | Dec 9 | H200 | IBM | fix 1 with seed 1 at 4 epochs; bypass with mixed windows | at 4 epochs the arms swap; 4 epochs were too short | #19 |
 | [`2026-12-09_long_runs`](2026-12-09_long_runs/README.md) | Dec 9 | H200 | IBM | fix 1 at 8 epochs, seeds 0 and 1; paired and 4-vs-8-epoch comparisons; convergence checks; `figures/` | seed 0: 0.694 → 0.980, far shift 0.211 → 0.968 | #19 |
+| [`2026-12-14_rtx3090`](2026-12-14_rtx3090/README.md) | Dec 14–15 | RTX 3090 | HPML A | Matched reverse ablations, logs and scripts | Removing tiling improves training throughput with mixed accuracy across seeds | |
+| [`2026-12-15_a4000`](2026-12-15_a4000/README.md) | Dec 15 | RTX A4000 | HPML A | Paired efficiency and Own, Far, Swap comparisons | Faster candidates do not consistently meet the accuracy gate | |
+| [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | |
 | [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
 
 All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.

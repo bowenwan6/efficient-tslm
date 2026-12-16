@@ -14,7 +14,7 @@
 HPML (COMS E6998-006) · Columbia University · Fall 2026 · Team 11<br>
 Mentored project Dhaval_7 · Dr. Dhaval Patel, IBM Research ([AssetOpsBench](https://github.com/IBM/AssetOpsBench))
 
-[Overview](#overview) · [Results](#results-at-a-glance) · [Architecture](#architecture) · [HPML track](#hpml-track-cheaper-fine-tuning) · [IBM track](#ibm-track-does-the-model-read-the-series) · [Getting started](#getting-started) · [Reproducing](#reproducing-the-results) · [Team](#team) · [**Full project record**](docs/README.md)
+[Overview](#overview) · [Results](#results-at-a-glance) · [Architecture](#architecture) · [HPML track](#hpml-track-cheaper-fine-tuning) · [IBM track](#ibm-track-does-the-model-read-the-series) · [Getting started](#getting-started) · [Reproducing](#reproducing-the-results) · [Evaluation records](docs/evaluation/README.md) · [Team](#team) · [**Full project record**](docs/README.md)
 
 </div>
 
