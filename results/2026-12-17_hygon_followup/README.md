@@ -55,4 +55,6 @@ These scores use the official v3 test bank with the newly trained checkpoint. Th
 
 ## Artifacts
 
-The raw results, logs and checkpoint downloads are pending transfer from the Hygon server.
+The results archive preserves both batches' raw logs, predictions, timing measurements, configurations, status files, and launch scripts. It also includes the initial container mount failure logs and the v3 preparation logs. The archive contains 159 files, including 19 logs. The release also holds all 13 saved checkpoints and their individual SHA-256 hashes.
+
+Download the [raw results and logs](run-results-and-logs.tar.gz) or open the [release with the checkpoint archive](https://github.com/bowenwan6/efficient-tslm/releases/tag/hygon-followup-20261217). The [checkpoint hashes](checkpoints.sha256) retain the original run paths. The [archive checksums](SHA256SUMS) cover all release assets listed in the manifest.
