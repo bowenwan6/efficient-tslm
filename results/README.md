@@ -27,6 +27,7 @@ quantization, **IBM** = does the model read the series, and the fixes.
 | [`2026-12-14_rtx3090`](2026-12-14_rtx3090/README.md) | Dec 14–15 | RTX 3090 | HPML A | Matched reverse ablations, logs and scripts | Removing tiling improves training throughput with mixed accuracy across seeds | |
 | [`2026-12-15_a4000`](2026-12-15_a4000/README.md) | Dec 15 | RTX A4000 | HPML A | Paired efficiency and Own, Far, Swap comparisons | Faster candidates do not consistently meet the accuracy gate | |
 | [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | |
+| [`2026-12-17_hygon_followup`](2026-12-17_hygon_followup/README.md) | Dec 17 | Hygon | HPML A, IBM | Single-component ablations, Dense and Sparse inference, and eight-epoch Fix 1 | Fused loss lowers training memory and SDPA with merged LoRA lowers batch-1 latency on Hygon | |
 | [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
 
 All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.

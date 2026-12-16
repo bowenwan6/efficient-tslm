@@ -1,0 +1,9 @@
+hpml-hygon-followup/20261217-001112
+hpml-hygon-followup/20261217-001147
+hpml-hygon-followup/tools
+hpml-hygon-single-extra/20261217-002408
+hpml-hygon-single-extra/launch.sh
+hpml-hygon-single-extra/image
+hpml-hygon-single-extra/liger-build.log
+hpml-fix1-inputs/prepare.log
+hpml-fix1-inputs/refresh-v3.log
