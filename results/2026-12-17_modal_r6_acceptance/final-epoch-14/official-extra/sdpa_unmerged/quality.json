@@ -1,0 +1,44 @@
+{
+  "lower": {
+    "highest": {
+      "answer_changed": 661,
+      "follows_new_series": 0.8911,
+      "keeps_original_answer": 0.0605,
+      "questions": 661
+    },
+    "pooled": {
+      "answer_changed": 661,
+      "follows_new_series": 0.8911,
+      "keeps_original_answer": 0.0605,
+      "questions": 661
+    }
+  },
+  "near": {
+    "level": {
+      "answer_changed": 1202,
+      "follows_new_series": 0.9975,
+      "keeps_original_answer": 0.0008,
+      "questions": 1202
+    },
+    "pooled": {
+      "answer_changed": 1202,
+      "follows_new_series": 0.9975,
+      "keeps_original_answer": 0.0008,
+      "questions": 1202
+    }
+  },
+  "scale": {
+    "level": {
+      "answer_changed": 795,
+      "follows_new_series": 0.9849,
+      "keeps_original_answer": 0.0113,
+      "questions": 795
+    },
+    "pooled": {
+      "answer_changed": 795,
+      "follows_new_series": 0.9849,
+      "keeps_original_answer": 0.0113,
+      "questions": 795
+    }
+  }
+}
