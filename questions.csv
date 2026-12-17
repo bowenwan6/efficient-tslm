@@ -1,0 +1,9 @@
+pair,questions,n,reference,model,loss,low,high,verdict
+r6 against r0 (RTX 3090),all,2084,47.31,43.09,4.22,2.11,6.29,unclear
+r6 against r0 (RTX 3090),change,769,57.35,54.1,3.25,0.78,5.72,
+r6 against r0 (RTX 3090),highest,552,30.07,25.0,5.07,0.9,9.24,
+r6 against r0 (RTX 3090),level,763,49.67,45.09,4.59,0.66,8.52,
+r0 + channel mask against r0 (Hygon),all,2084,48.27,44.53,3.74,1.58,5.9,unclear
+r0 + channel mask against r0 (Hygon),change,769,56.83,58.39,-1.56,-4.81,1.56,
+r0 + channel mask against r0 (Hygon),highest,552,22.46,28.08,-5.62,-9.6,-1.63,
+r0 + channel mask against r0 (Hygon),level,763,58.32,42.46,15.86,11.93,19.79,
