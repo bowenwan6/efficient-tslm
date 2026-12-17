@@ -1,0 +1,406 @@
+Note that running a local entrypoint in detached mode only keeps the last triggered Modal function alive after the parent process has been killed or disconnected.
+✓ Initialized. View run at https://modal.com/apps/xy2765/main/ap-smXL8rvewrGF3kxlZKcKNT
+✓ Created objects.
+├── ✓ Uploaded /Users/yuxin/Documents/ChatGPT/HPML/3090-study/scripts/modal_r6_a
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-12.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/eval-handoff/inputs/computed_v3.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-12.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-11.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-10.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-11.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-10.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-09.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-09.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-08.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-07.json
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-07.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/epoch-08.pt
+├── ✓ Uploaded /tmp/r6-a10-handoff/r6-a10-seed0-v3/run-config.json
+├── ✓ Uploaded /Users/yuxin/Documents/ChatGPT/HPML/3090-study/scripts/r6_validat
+├── ✓ Uploaded /tmp/r6-a10-handoff/eval-handoff/inputs/validation.json
+├── ✓ Uploaded /Users/yuxin/Documents/ChatGPT/HPML/3090-study/scripts/benchmark_
+├── ✓ Uploaded /tmp/r6-a10-handoff/eval-handoff/source
+├── ✓ Created Function coordinate.
+├── ✓ Created Function evaluate.
+└── ✓ Created Function official.
+Results directory: results/r6-acceptance-20261217-143145; coordinator: fc-01MA26N3KVV2B3VV86CTQP8XP3
+`torch_dtype` is deprecated! Use `dtype` instead!
+`torch_dtype` is deprecated! Use `dtype` instead!
+`torch_dtype` is deprecated! Use `dtype` instead!
+`torch_dtype` is deprecated! Use `dtype` instead!
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+Epoch 12, 2084 validation questions
+📥 Loaded LoRA adapters: 224 parameters
+Epoch 9, 2084 validation questions
+✅ LoRA enabled:
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+📥 Loaded LoRA adapters: 224 parameters
+Epoch 11, 2084 validation questions
+Epoch 10, 2084 validation questions
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Epoch 12 own: 8/2084
+Epoch 9 own: 8/2084
+Epoch 10 own: 8/2084
+Epoch 11 own: 8/2084
+Epoch 12 own: 168/2084
+Epoch 9 own: 168/2084
+Epoch 10 own: 168/2084
+Epoch 11 own: 168/2084
+Epoch 12 own: 328/2084
+Epoch 9 own: 328/2084
+Epoch 10 own: 328/2084
+Epoch 11 own: 328/2084
+Epoch 12 own: 488/2084
+Epoch 9 own: 488/2084
+Epoch 10 own: 488/2084
+Epoch 11 own: 488/2084
+Epoch 9 own: 648/2084
+Epoch 10 own: 648/2084
+Epoch 12 own: 648/2084
+Epoch 11 own: 648/2084
+Epoch 10 own: 808/2084
+Epoch 9 own: 808/2084
+Epoch 12 own: 808/2084
+Epoch 11 own: 808/2084
+Epoch 10 own: 968/2084
+Epoch 12 own: 968/2084
+Epoch 9 own: 968/2084
+Epoch 11 own: 968/2084
+Epoch 10 own: 1128/2084
+Epoch 12 own: 1128/2084
+Epoch 9 own: 1128/2084
+Epoch 11 own: 1128/2084
+Epoch 10 own: 1288/2084
+Epoch 12 own: 1288/2084
+Epoch 9 own: 1288/2084
+Epoch 11 own: 1288/2084
+Epoch 10 own: 1448/2084
+Epoch 12 own: 1448/2084
+Epoch 9 own: 1448/2084
+Epoch 11 own: 1448/2084
+Epoch 10 own: 1608/2084
+Epoch 12 own: 1608/2084
+Epoch 9 own: 1608/2084
+Epoch 11 own: 1608/2084
+Epoch 10 own: 1768/2084
+Epoch 12 own: 1768/2084
+Epoch 9 own: 1768/2084
+Epoch 11 own: 1768/2084
+Epoch 10 own: 1928/2084
+Epoch 12 own: 1928/2084
+Epoch 9 own: 1928/2084
+Epoch 11 own: 1928/2084
+Epoch 10 own: 2084/2084
+Epoch 12 own: 2084/2084
+Epoch 9 own: 2084/2084
+Epoch 10 far: 8/763
+Epoch 11 own: 2084/2084
+Epoch 12 far: 8/763
+Epoch 9 far: 8/763
+Epoch 11 far: 8/763
+Epoch 10 far: 168/763
+Epoch 12 far: 168/763
+Epoch 9 far: 168/763
+Epoch 11 far: 168/763
+Epoch 10 far: 328/763
+Epoch 12 far: 328/763
+Epoch 9 far: 328/763
+Epoch 11 far: 328/763
+Epoch 10 far: 488/763
+Epoch 12 far: 488/763
+Epoch 9 far: 488/763
+Epoch 11 far: 488/763
+Epoch 10 far: 648/763
+Epoch 12 far: 648/763
+Epoch 9 far: 648/763
+Epoch 11 far: 648/763
+Epoch 10 swap: 8/1796
+Epoch 12 swap: 8/1796
+Epoch 9 swap: 8/1796
+Epoch 11 swap: 8/1796
+Epoch 10 swap: 168/1796
+Epoch 12 swap: 168/1796
+Epoch 9 swap: 168/1796
+Epoch 11 swap: 168/1796
+Epoch 10 swap: 328/1796
+Epoch 12 swap: 328/1796
+Epoch 9 swap: 328/1796
+Epoch 11 swap: 328/1796
+Epoch 10 swap: 488/1796
+Epoch 12 swap: 488/1796
+Epoch 9 swap: 488/1796
+Epoch 11 swap: 488/1796
+Epoch 10 swap: 648/1796
+Epoch 12 swap: 648/1796
+Epoch 9 swap: 648/1796
+Epoch 11 swap: 648/1796
+Epoch 10 swap: 808/1796
+Epoch 12 swap: 808/1796
+Epoch 9 swap: 808/1796
+Epoch 11 swap: 808/1796
+Epoch 10 swap: 968/1796
+Epoch 12 swap: 968/1796
+Epoch 9 swap: 968/1796
+Epoch 11 swap: 968/1796
+Epoch 10 swap: 1128/1796
+Epoch 12 swap: 1128/1796
+Epoch 9 swap: 1128/1796
+Epoch 11 swap: 1128/1796
+Epoch 10 swap: 1288/1796
+Epoch 12 swap: 1288/1796
+Epoch 9 swap: 1288/1796
+Epoch 11 swap: 1288/1796
+Epoch 10 swap: 1448/1796
+Epoch 12 swap: 1448/1796
+Epoch 9 swap: 1448/1796
+Epoch 11 swap: 1448/1796
+Epoch 10 swap: 1608/1796
+Epoch 12 swap: 1608/1796
+Epoch 9 swap: 1608/1796
+Epoch 11 swap: 1608/1796
+Epoch 10 swap: 1768/1796
+Epoch 12 swap: 1768/1796
+Epoch 10 near: 8/763
+Epoch 9 swap: 1768/1796
+Epoch 11 swap: 1768/1796
+Epoch 12 near: 8/763
+Epoch 9 near: 8/763
+Epoch 11 near: 8/763
+Epoch 10 near: 168/763
+Epoch 12 near: 168/763
+Epoch 9 near: 168/763
+Epoch 11 near: 168/763
+Epoch 10 near: 328/763
+Epoch 12 near: 328/763
+Epoch 9 near: 328/763
+Epoch 11 near: 328/763
+Epoch 10 near: 488/763
+Epoch 12 near: 488/763
+Epoch 9 near: 488/763
+Epoch 11 near: 488/763
+Epoch 10 near: 648/763
+Epoch 12 near: 648/763
+Epoch 9 near: 648/763
+Epoch 11 near: 648/763
+Epoch 10 scale: 8/497
+Epoch 12 scale: 8/497
+Epoch 9 scale: 8/497
+Epoch 11 scale: 8/497
+Epoch 10 scale: 168/497
+Epoch 12 scale: 168/497
+Epoch 9 scale: 168/497
+Epoch 11 scale: 168/497
+Epoch 10 scale: 328/497
+Epoch 12 scale: 328/497
+Epoch 9 scale: 328/497
+Epoch 11 scale: 328/497
+Epoch 10 scale: 488/497
+Epoch 10 lower: 8/369
+Epoch 12 scale: 488/497
+Epoch 12 lower: 8/369
+Epoch 9 scale: 488/497
+Epoch 11 scale: 488/497
+Epoch 9 lower: 8/369
+Epoch 11 lower: 8/369
+Epoch 10 lower: 168/369
+Epoch 12 lower: 168/369
+Epoch 9 lower: 168/369
+Epoch 11 lower: 168/369
+Epoch 10 lower: 328/369
+{"own_accuracy": 0.9602, "own_n": 2084, "far_follows": 0.9056, "far_changed_n": 763, "swap_follows": 0.9607, "swap_changed_n": 1297, "near_follows": 0.9961, "near_changed_n": 763, "scale_follows": 0.9718, "scale_changed_n": 497, "lower_follows": 0.8428, "lower_changed_n": 369}
+Epoch 12 lower: 328/369
+Epoch 9 lower: 328/369
+{"own_accuracy": 0.9726, "own_n": 2084, "far_follows": 0.9463, "far_changed_n": 763, "swap_follows": 0.9699, "swap_changed_n": 1297, "near_follows": 0.9961, "near_changed_n": 763, "scale_follows": 0.9819, "scale_changed_n": 497, "lower_follows": 0.8672, "lower_changed_n": 369}
+Epoch 11 lower: 328/369
+{"own_accuracy": 0.9405, "own_n": 2084, "far_follows": 0.924, "far_changed_n": 763, "swap_follows": 0.9437, "swap_changed_n": 1297, "near_follows": 0.9882, "near_changed_n": 763, "scale_follows": 0.9658, "scale_changed_n": 497, "lower_follows": 0.8266, "lower_changed_n": 369}
+{"own_accuracy": 0.9784, "own_n": 2084, "far_follows": 0.9148, "far_changed_n": 763, "swap_follows": 0.9653, "swap_changed_n": 1297, "near_follows": 0.9961, "near_changed_n": 763, "scale_follows": 0.9698, "scale_changed_n": 497, "lower_follows": 0.8943, "lower_changed_n": 369}
+Selected epoch 12 on validation: {"own": {"delta": -0.005758157389635317, "low": -0.012658227848101266, "high": 0.0009704027171276079, "questions": 2084, "windows": 940}, "far": {"delta": 0.03145478374836173, "low": 0.015727391874180863, "high": 0.04849279161205767, "questions": 763, "windows": 763}, "swap": {"delta": 0.004626060138781804, "low": -0.004622496147919877, "high": 0.013824884792626729, "questions": 1297, "windows": 773}}
+[sdpa_unmerged] Loading epoch-12.pt
+`torch_dtype` is deprecated! Use `dtype` instead!
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+[sdpa_unmerged] Timing batch 1
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+[sdpa_unmerged] Timing batch 8
+[sdpa_unmerged] own: 8/3362
+[sdpa_unmerged] own: 168/3362
+[sdpa_unmerged] own: 328/3362
+[sdpa_unmerged] own: 488/3362
+[sdpa_unmerged] own: 648/3362
+[sdpa_unmerged] own: 808/3362
+[sdpa_unmerged] own: 968/3362
+[sdpa_unmerged] own: 1128/3362
+[sdpa_unmerged] own: 1288/3362
+[sdpa_unmerged] own: 1448/3362
+[sdpa_unmerged] own: 1608/3362
+[sdpa_unmerged] own: 1768/3362
+[sdpa_unmerged] own: 1928/3362
+[sdpa_unmerged] own: 2088/3362
+[sdpa_unmerged] own: 2248/3362
+[sdpa_unmerged] own: 2408/3362
+[sdpa_unmerged] own: 2568/3362
+[sdpa_unmerged] own: 2728/3362
+[sdpa_unmerged] own: 2888/3362
+[sdpa_unmerged] own: 3048/3362
+[sdpa_unmerged] own: 3208/3362
+[sdpa_unmerged] own: 3362/3362
+[sdpa_unmerged] far: 8/1202
+[sdpa_unmerged] far: 168/1202
+[sdpa_unmerged] far: 328/1202
+[sdpa_unmerged] far: 488/1202
+[sdpa_unmerged] far: 648/1202
+[sdpa_unmerged] far: 808/1202
+[sdpa_unmerged] far: 968/1202
+[sdpa_unmerged] far: 1128/1202
+[sdpa_unmerged] swap: 8/2862
+[sdpa_unmerged] swap: 168/2862
+[sdpa_unmerged] swap: 328/2862
+[sdpa_unmerged] swap: 488/2862
+[sdpa_unmerged] swap: 648/2862
+[sdpa_unmerged] swap: 808/2862
+[sdpa_unmerged] swap: 968/2862
+[sdpa_unmerged] swap: 1128/2862
+[sdpa_unmerged] swap: 1288/2862
+[sdpa_unmerged] swap: 1448/2862
+[sdpa_unmerged] swap: 1608/2862
+[sdpa_unmerged] swap: 1768/2862
+[sdpa_unmerged] swap: 1928/2862
+[sdpa_unmerged] swap: 2088/2862
+[sdpa_unmerged] swap: 2248/2862
+[sdpa_unmerged] swap: 2408/2862
+[sdpa_unmerged] swap: 2568/2862
+[sdpa_unmerged] swap: 2728/2862
+[sdpa_unmerged] near: 8/1202
+[sdpa_unmerged] near: 168/1202
+[sdpa_unmerged] near: 328/1202
+[sdpa_unmerged] near: 488/1202
+[sdpa_unmerged] near: 648/1202
+[sdpa_unmerged] near: 808/1202
+[sdpa_unmerged] near: 968/1202
+[sdpa_unmerged] near: 1128/1202
+[sdpa_unmerged] scale: 8/795
+[sdpa_unmerged] scale: 168/795
+[sdpa_unmerged] scale: 328/795
+[sdpa_unmerged] scale: 488/795
+[sdpa_unmerged] scale: 648/795
+[sdpa_unmerged] lower: 8/661
+[sdpa_unmerged] lower: 168/661
+[sdpa_unmerged] lower: 328/661
+[sdpa_unmerged] lower: 488/661
+[sdpa_unmerged] lower: 648/661
+[sdpa_merged] Loading epoch-12.pt
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+[sdpa_merged] Timing batch 1
+[sdpa_merged] Timing batch 8
+[sdpa_merged] own: 8/3362
+[sdpa_merged] own: 168/3362
+[sdpa_merged] own: 328/3362
+[sdpa_merged] own: 488/3362
+[sdpa_merged] own: 648/3362
+[sdpa_merged] own: 808/3362
+[sdpa_merged] own: 968/3362
+[sdpa_merged] own: 1128/3362
+[sdpa_merged] own: 1288/3362
+[sdpa_merged] own: 1448/3362
+[sdpa_merged] own: 1608/3362
+[sdpa_merged] own: 1768/3362
+[sdpa_merged] own: 1928/3362
+[sdpa_merged] own: 2088/3362
+[sdpa_merged] own: 2248/3362
+[sdpa_merged] own: 2408/3362
+[sdpa_merged] own: 2568/3362
+[sdpa_merged] own: 2728/3362
+[sdpa_merged] own: 2888/3362
+[sdpa_merged] own: 3048/3362
+[sdpa_merged] own: 3208/3362
+[sdpa_merged] own: 3362/3362
+[sdpa_merged] far: 8/1202
+[sdpa_merged] far: 168/1202
+[sdpa_merged] far: 328/1202
+[sdpa_merged] far: 488/1202
+[sdpa_merged] far: 648/1202
+[sdpa_merged] far: 808/1202
+[sdpa_merged] far: 968/1202
+[sdpa_merged] far: 1128/1202
+[sdpa_merged] swap: 8/2862
+[sdpa_merged] swap: 168/2862
+[sdpa_merged] swap: 328/2862
+[sdpa_merged] swap: 488/2862
+[sdpa_merged] swap: 648/2862
+[sdpa_merged] swap: 808/2862
+[sdpa_merged] swap: 968/2862
+[sdpa_merged] swap: 1128/2862
+[sdpa_merged] swap: 1288/2862
+[sdpa_merged] swap: 1448/2862
+[sdpa_merged] swap: 1608/2862
+[sdpa_merged] swap: 1768/2862
+[sdpa_merged] swap: 1928/2862
+[sdpa_merged] swap: 2088/2862
+[sdpa_merged] swap: 2248/2862
+[sdpa_merged] swap: 2408/2862
+[sdpa_merged] swap: 2568/2862
+[sdpa_merged] swap: 2728/2862
+[sdpa_merged] near: 8/1202
+[sdpa_merged] near: 168/1202
+[sdpa_merged] near: 328/1202
+[sdpa_merged] near: 488/1202
+[sdpa_merged] near: 648/1202
+[sdpa_merged] near: 808/1202
+[sdpa_merged] near: 968/1202
+[sdpa_merged] near: 1128/1202
+[sdpa_merged] scale: 8/795
+[sdpa_merged] scale: 168/795
+[sdpa_merged] scale: 328/795
+[sdpa_merged] scale: 488/795
+[sdpa_merged] scale: 648/795
+[sdpa_merged] lower: 8/661
+[sdpa_merged] lower: 168/661
+[sdpa_merged] lower: 328/661
+[sdpa_merged] lower: 488/661
+[sdpa_merged] lower: 648/661
+Finished. Compare the two arms in /r6/results/r6-acceptance-20261217-143145/official-epoch-12/summary.csv
+Completed results/r6-acceptance-20261217-143145
+arm,batch_size,max_new_tokens,timed_questions,timed_batches,p50_ms,p95_ms,requests_per_second,peak_allocated_gib,peak_reserved_gib,own_accuracy,own_n,far_follows,far_changed_n,swap_follows,swap_changed_n,near_follows,near_changed_n,scale_follows,scale_changed_n,lower_follows,lower_changed_n
+sdpa_unmerged,1,4,48,144,62.826835499999234,66.40240570000095,15.863417089300299,2.4476776123046875,2.4921875,0.9735,3362,0.9318,1202,0.9767,2064,0.9967,1202,0.9774,795,0.8805,661
+sdpa_unmerged,8,4,48,18,312.75055150000065,314.14345995000053,25.580378898931315,2.9003849029541016,3.046875,0.9735,3362,0.9318,1202,0.9767,2064,0.9967,1202,0.9774,795,0.8805,661
+sdpa_merged,1,4,48,144,46.6343975000143,47.65112794999311,21.379593833327046,2.3755645751953125,2.3984375,0.9735,3362,0.9318,1202,0.9767,2064,0.9967,1202,0.9786,795,0.879,661
+sdpa_merged,8,4,48,18,263.7313419999998,269.4843575999897,30.197693275717846,2.766397476196289,2.91796875,0.9735,3362,0.9318,1202,0.9767,2064,0.9967,1202,0.9786,795,0.879,661
+
+✓ App completed. View run at https://modal.com/apps/xy2765/main/ap-smXL8rvewrGF3kxlZKcKNT
