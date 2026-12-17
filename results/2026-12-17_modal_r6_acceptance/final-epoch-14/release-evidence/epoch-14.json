@@ -1,0 +1,70 @@
+{
+  "epoch": 14,
+  "step": 37646,
+  "validation_loss": 0.03819450014899404,
+  "quality": {
+    "far": {
+      "level": {
+        "questions": 763,
+        "answer_changed": 763,
+        "follows_new_series": 0.9423,
+        "keeps_original_answer": 0.0013
+      },
+      "pooled": {
+        "questions": 763,
+        "answer_changed": 763,
+        "follows_new_series": 0.9423,
+        "keeps_original_answer": 0.0013
+      }
+    },
+    "own": {
+      "change": {
+        "questions": 769,
+        "accuracy": 0.9766,
+        "chance": 0.3333
+      },
+      "highest": {
+        "questions": 552,
+        "accuracy": 0.9928,
+        "chance": 0.25
+      },
+      "level": {
+        "questions": 763,
+        "accuracy": 0.9856,
+        "chance": 0.25
+      },
+      "pooled": {
+        "questions": 2084,
+        "accuracy": 0.9842,
+        "chance": 0.2808
+      }
+    },
+    "swap": {
+      "change": {
+        "questions": 688,
+        "answer_changed": 465,
+        "follows_new_series": 0.9527,
+        "keeps_original_answer": 0.0194
+      },
+      "highest": {
+        "questions": 431,
+        "answer_changed": 325,
+        "follows_new_series": 0.9969,
+        "keeps_original_answer": 0.0031
+      },
+      "level": {
+        "questions": 677,
+        "answer_changed": 507,
+        "follows_new_series": 0.9901,
+        "keeps_original_answer": 0.0059
+      },
+      "pooled": {
+        "questions": 1796,
+        "answer_changed": 1297,
+        "follows_new_series": 0.9784,
+        "keeps_original_answer": 0.01
+      }
+    }
+  },
+  "questions": 2084
+}

@@ -1,0 +1,66 @@
+{
+  "config": {
+    "data": {
+      "denoise": null,
+      "history_steps_per_cycle": 60,
+      "max_train_pairs": null,
+      "normalize": "none",
+      "questions": "/r6/input/validation.json",
+      "root": "/r6/raw",
+      "split": "/r6/input/clean_v1.json",
+      "stages": null,
+      "stats_text": false,
+      "stats_text_dropout": 0.0,
+      "stats_text_mismatch": 0.0,
+      "task": "computed",
+      "use_signal": true
+    },
+    "model": {
+      "attn": "sdpa",
+      "bf16_compute": true,
+      "condition_residual": null,
+      "encoder_checkpointing": true,
+      "gradient_checkpointing": true,
+      "layout": "packed",
+      "level_bypass": true,
+      "liger": false,
+      "llm_id": "/r6/model",
+      "lora": {
+        "alpha": 32,
+        "dropout": 0.0,
+        "enabled": true,
+        "r": 16
+      },
+      "loss": "answer_only",
+      "max_patches": 1024,
+      "patch_size": 60,
+      "pos_init_std": 0.02,
+      "tiled_mlp_chunk": 128,
+      "token_norm": null
+    },
+    "name": "seed0-r6",
+    "train": {
+      "batch_size": 8,
+      "grad_accum": 1,
+      "grad_clip": 1.0,
+      "lora_frozen_steps": 0,
+      "lr_encoder": 0.0002,
+      "lr_lora": 0.0001,
+      "lr_projector": 0.0001,
+      "save_initial": false,
+      "schedule": "epoch",
+      "seed": 0,
+      "warmup_frac": 0.03,
+      "weight_decay": 0.01
+    },
+    "inputs": {
+      "model": "unsloth/Llama-3.2-1B",
+      "revision": "9535bd9b1d1dea6acafbdc4813b728796aeb28da",
+      "dataset_revision": "ea2051a15512212976c22c1a075ec549c7d48eef",
+      "inputs_sha256": "61d0d52414308272457bb958707961f00d5db9d9c9f0cc70439ef39bfd505281"
+    }
+  },
+  "schedule_epochs": 15,
+  "smoke_steps": 0,
+  "validation_limit": 0
+}

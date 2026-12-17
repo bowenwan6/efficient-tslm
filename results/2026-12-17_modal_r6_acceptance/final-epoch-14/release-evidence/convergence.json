@@ -1,0 +1,11 @@
+{
+  "epochs_evaluated": 15,
+  "best_validation_loss_epoch": 14,
+  "last_three_spans": {
+    "loss": 0.008822597721495698,
+    "own": 0.0033999999999999586,
+    "far": 0.011799999999999922,
+    "swap": 0.009299999999999975
+  },
+  "stable": true
+}

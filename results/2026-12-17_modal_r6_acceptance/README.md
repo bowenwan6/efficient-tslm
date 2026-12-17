@@ -1,5 +1,7 @@
 # Modal A10 R6 验证与正式验收
 
+**最终交付为 R6 Dense 第 14 轮权重 + SDPA + LoRA merge。** [最终结果和 warm-up 计时口径](final-epoch-14/README.md)。下文保留第 12 轮的阶段性验收。
+
 验证阶段使用按 engine 留出的 2,084 道题。Loss 来源为训练时保存的逐轮验证记录，质量为 A10 上重跑结果。Far、Swap 及其他扰动只在正确答案改变的题上计分。
 
 | Epoch | 验证 Loss | Own | Far | Swap | Near | Scale | Lower |
@@ -42,9 +44,9 @@
 [Modal 日志](https://modal.com/apps/xy2765/main/ap-smXL8rvewrGF3kxlZKcKNT)
 
 
-## 交付配置与原始记录
+## 第 12 轮阶段性配置与原始记录
 
-A10 交付用 **R6 Dense 第 12 轮权重，SDPA + LoRA merge**。正式测试中 batch 1 的 p50 下降 25.8%，Own、Far、Swap 持平。3090 的速度和显存需在目标卡复测。
+本阶段选用 **R6 Dense 第 12 轮权重，SDPA + LoRA merge**。正式测试中 batch 1 的 p50 下降 25.8%，Own、Far、Swap 持平。3090 的速度和显存需在目标卡复测。
 
 - [逐轮验证和逐题预测](validation)
 - [A1、A2 和目标通道遮挡记录](attention)
