@@ -1,0 +1,186 @@
+{
+  "env": {
+    "cuda": "12.8",
+    "git_commit": "unknown",
+    "gpu": "NVIDIA A10",
+    "gpu_count": 1,
+    "gpu_memory_gib": 22.1,
+    "peft": "0.18.0",
+    "python": "3.12.16",
+    "time_utc": "2026-12-17T14:19:46+00:00",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.3"
+  },
+  "epoch": 8,
+  "quality": {
+    "far": {
+      "level": {
+        "answer_changed": 763,
+        "follows_new_series": 0.8965,
+        "keeps_original_answer": 0.0052,
+        "questions": 763
+      },
+      "pooled": {
+        "answer_changed": 763,
+        "follows_new_series": 0.8965,
+        "keeps_original_answer": 0.0052,
+        "questions": 763
+      }
+    },
+    "lower": {
+      "highest": {
+        "answer_changed": 369,
+        "follows_new_series": 0.748,
+        "keeps_original_answer": 0.1626,
+        "questions": 369
+      },
+      "pooled": {
+        "answer_changed": 369,
+        "follows_new_series": 0.748,
+        "keeps_original_answer": 0.1626,
+        "questions": 369
+      }
+    },
+    "near": {
+      "level": {
+        "answer_changed": 763,
+        "follows_new_series": 0.9856,
+        "keeps_original_answer": 0.0092,
+        "questions": 763
+      },
+      "pooled": {
+        "answer_changed": 763,
+        "follows_new_series": 0.9856,
+        "keeps_original_answer": 0.0092,
+        "questions": 763
+      }
+    },
+    "own": {
+      "change": {
+        "accuracy": 0.9246,
+        "chance": 0.3333,
+        "questions": 769
+      },
+      "highest": {
+        "accuracy": 0.9746,
+        "chance": 0.25,
+        "questions": 552
+      },
+      "level": {
+        "accuracy": 0.945,
+        "chance": 0.25,
+        "questions": 763
+      },
+      "pooled": {
+        "accuracy": 0.9453,
+        "chance": 0.2808,
+        "questions": 2084
+      }
+    },
+    "scale": {
+      "level": {
+        "answer_changed": 497,
+        "follows_new_series": 0.9457,
+        "keeps_original_answer": 0.0483,
+        "questions": 497
+      },
+      "pooled": {
+        "answer_changed": 497,
+        "follows_new_series": 0.9457,
+        "keeps_original_answer": 0.0483,
+        "questions": 497
+      }
+    },
+    "swap": {
+      "change": {
+        "answer_changed": 465,
+        "follows_new_series": 0.8925,
+        "keeps_original_answer": 0.0409,
+        "questions": 688
+      },
+      "highest": {
+        "answer_changed": 325,
+        "follows_new_series": 0.9877,
+        "keeps_original_answer": 0.0,
+        "questions": 431
+      },
+      "level": {
+        "answer_changed": 507,
+        "follows_new_series": 0.9645,
+        "keeps_original_answer": 0.0079,
+        "questions": 677
+      },
+      "pooled": {
+        "answer_changed": 1297,
+        "follows_new_series": 0.9445,
+        "keeps_original_answer": 0.0177,
+        "questions": 1796
+      }
+    }
+  },
+  "saved_quality": {
+    "far": {
+      "level": {
+        "answer_changed": 763,
+        "follows_new_series": 0.8965,
+        "keeps_original_answer": 0.0052,
+        "questions": 763
+      },
+      "pooled": {
+        "answer_changed": 763,
+        "follows_new_series": 0.8965,
+        "keeps_original_answer": 0.0052,
+        "questions": 763
+      }
+    },
+    "own": {
+      "change": {
+        "accuracy": 0.9246,
+        "chance": 0.3333,
+        "questions": 769
+      },
+      "highest": {
+        "accuracy": 0.9746,
+        "chance": 0.25,
+        "questions": 552
+      },
+      "level": {
+        "accuracy": 0.945,
+        "chance": 0.25,
+        "questions": 763
+      },
+      "pooled": {
+        "accuracy": 0.9453,
+        "chance": 0.2808,
+        "questions": 2084
+      }
+    },
+    "swap": {
+      "change": {
+        "answer_changed": 465,
+        "follows_new_series": 0.8925,
+        "keeps_original_answer": 0.0409,
+        "questions": 688
+      },
+      "highest": {
+        "answer_changed": 325,
+        "follows_new_series": 0.9877,
+        "keeps_original_answer": 0.0,
+        "questions": 431
+      },
+      "level": {
+        "answer_changed": 507,
+        "follows_new_series": 0.9645,
+        "keeps_original_answer": 0.0079,
+        "questions": 677
+      },
+      "pooled": {
+        "answer_changed": 1297,
+        "follows_new_series": 0.9445,
+        "keeps_original_answer": 0.0177,
+        "questions": 1796
+      }
+    }
+  },
+  "saved_validation_loss": 0.08396121098717135
+}
