@@ -29,7 +29,7 @@ quantization, **IBM** = does the model read the series, and the fixes.
 | [`2026-12-15_cookbook_ladder`](2026-12-15_cookbook_ladder/README.md) | Dec 15 | RTX 3090, RTX A4000 | HPML A | Cumulative R0–R9 ladder with memory, throughput, Own, and Far | SDPA first fits target batch 8 on RTX 3090. R3 reduces target memory to 4.29 GiB | |
 | [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | |
 | [`2026-12-17_hygon_followup`](2026-12-17_hygon_followup/README.md) | Dec 17 | Hygon | HPML A, IBM | Single-component ablations, Dense and Sparse inference, and eight-epoch Fix 1 | Fused loss lowers training memory and SDPA with merged LoRA lowers batch-1 latency on Hygon | |
-| [`2026-12-17_modal_r6_acceptance`](2026-12-17_modal_r6_acceptance/README.md) | Dec 17 | A10 | HPML A, IBM | R6 epochs 7–12, attention and masking, and paired official-v3 inference | Epoch 12 selected. Merged LoRA reduces batch-1 p50 by 25.8% with Own, Far and Swap unchanged | |
+| [`2026-12-17_modal_r6_acceptance`](2026-12-17_modal_r6_acceptance/README.md) | Dec 17 | A10 | HPML A, IBM | R6 epochs 7–12, attention and masking, and paired official-v3 inference | Final delivery uses epoch 14 with merged LoRA. A10 batch-1 p50 falls 26.6% after warm-up | |
 | [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
 
 All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.
