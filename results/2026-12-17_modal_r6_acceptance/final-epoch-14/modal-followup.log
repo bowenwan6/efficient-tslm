@@ -1,0 +1,95 @@
+Note that running a local entrypoint in detached mode only keeps the last triggered Modal function alive after the parent process has been killed or disconnected.
+✓ Initialized. View run at https://modal.com/apps/xy2765/main/ap-HBHOOlqiCXCjvfc65XPqqa
+✓ Created objects.
+├── ✓ Uploaded /tmp/r6-a10-handoff/final-release/eval/modal_epoch14.py
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/final-r6/inputs/compute
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/final-r6/inputs/validat
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/final-r6/epoch-14.pt
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/final-r6/run-config.jso
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/eval/epoch14_extra.py
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/eval/r6_validation_work
+├── ✓ Uploaded /private/tmp/r6-a10-handoff/final-release/eval/benchmark_lora_mer
+├── ✓ Uploaded /tmp/r6-a10-handoff/eval-handoff/source
+├── ✓ Created Function coordinate.
+└── ✓ Created Function run.
+Results directory: results/r6-e14-followup-20261217-174415
+`torch_dtype` is deprecated! Use `dtype` instead!
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+sdpa_unmerged
+`torch_dtype` is deprecated! Use `dtype` instead!
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Epoch 14 A1 / A2 on 256 validation questions
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+Epoch 14 mask none draw 0
+sdpa_unmerged near: 8/1202
+sdpa_unmerged near: 168/1202
+Epoch 14 mask series draw 0
+sdpa_unmerged near: 328/1202
+Epoch 14 mask asked_series draw 0
+sdpa_unmerged near: 488/1202
+sdpa_unmerged near: 648/1202
+Epoch 14 mask text draw 0
+sdpa_unmerged near: 808/1202
+Epoch 14 mask text draw 1
+sdpa_unmerged near: 968/1202
+sdpa_unmerged near: 1128/1202
+Epoch 14 mask text draw 2
+sdpa_unmerged scale: 8/795
+sdpa_unmerged scale: 168/795
+Epoch 14 mask text_equal_count draw 0
+sdpa_unmerged scale: 328/795
+Epoch 14 mask text_equal_count draw 1
+sdpa_unmerged scale: 488/795
+sdpa_unmerged scale: 648/795
+Epoch 14 mask text_equal_count draw 2
+sdpa_unmerged lower: 8/661
+sdpa_unmerged lower: 168/661
+sdpa_unmerged lower: 328/661
+sdpa_unmerged lower: 488/661
+sdpa_unmerged lower: 648/661
+sdpa_merged
+✅ LoRA enabled:
+   LoRA parameters: 11,272,192
+   Total trainable parameters: 11,272,192
+   Total parameters: 1,247,086,592
+   LoRA %: 0.90%
+   Trainable %: 0.90%
+📥 Loaded LoRA adapters: 224 parameters
+sdpa_merged near: 8/1202
+sdpa_merged near: 168/1202
+sdpa_merged near: 328/1202
+sdpa_merged near: 488/1202
+sdpa_merged near: 648/1202
+sdpa_merged near: 808/1202
+sdpa_merged near: 968/1202
+sdpa_merged near: 1128/1202
+sdpa_merged scale: 8/795
+sdpa_merged scale: 168/795
+sdpa_merged scale: 328/795
+sdpa_merged scale: 488/795
+sdpa_merged scale: 648/795
+sdpa_merged lower: 8/661
+sdpa_merged lower: 168/661
+sdpa_merged lower: 328/661
+sdpa_merged lower: 488/661
+sdpa_merged lower: 648/661
+Completed results/r6-e14-followup-20261217-174415
+✓ App completed. View run at https://modal.com/apps/xy2765/main/ap-HBHOOlqiCXCjvfc65XPqqa
