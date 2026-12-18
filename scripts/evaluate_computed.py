@@ -26,7 +26,12 @@ import torch
 
 from efficient_tslm.config import load_config
 from efficient_tslm.data.enginemt import dataset_from_config
-from efficient_tslm.eval.attention import attention_report, attention_shares
+from efficient_tslm.eval.attention import (
+    accuracy,
+    attention_report,
+    attention_shares,
+    masked_predictions,
+)
 from efficient_tslm.eval.computed import (
     CONDITIONS,
     condition_samples,
@@ -48,8 +53,11 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None, help="score a random subset of this many test questions")
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--question-only", default=None, help="metrics.json of the question-only control, for rule R1")
-    ap.add_argument("--attention", action="store_true",
+    masks = ap.add_mutually_exclusive_group()
+    masks.add_argument("--attention", action="store_true",
                     help="also run the attention checks (A1, A2, sink, layers) against the model before training")
+    masks.add_argument("--asked-mask", action="store_true",
+                       help="score the cookbook unmasked and asked-channel-masked first-token answers")
     ap.add_argument("--initial", default=None,
                     help="the model as training started (default: checkpoint_init.pt next to the checkpoint; "
                          "without one the model is rebuilt with the training seed)")
@@ -64,10 +72,10 @@ def main() -> None:
     args = ap.parse_args()
 
     cfg = load_config(args.config, args.set)
-    if args.attention and cfg["model"].get("sparse"):
+    if (args.attention or args.asked_mask) and cfg["model"].get("sparse"):
         # the attention checks run every layer with dense (eager) attention and their own masks, so
         # on a model trained with the channel mask they would measure a different model
-        ap.error("--attention is for dense models; evaluate a channel-masked model without it")
+        ap.error("Attention mask diagnostics require a dense model")
     dataset = dataset_from_config([], cfg["data"])
     indices = list(range(len(dataset)))
     if args.limit and args.limit < len(indices):
@@ -108,9 +116,21 @@ def main() -> None:
     if initial is not None:
         attention = attention_report(model, initial, jobs, dataset.questions, load_rules(), args.batch_size, log=lambda m: print(m, flush=True))
     rows = attention.pop("per_question") if attention else []
+    asked_mask = None
+    if args.asked_mask:
+        jobs = condition_samples(dataset, indices, "own")
+        print(f"asked-channel masking on {len(jobs)} questions", flush=True)
+        unmasked = masked_predictions(model, jobs, dataset.questions, batch_size=args.batch_size)
+        masked = masked_predictions(model, jobs, dataset.questions, "asked_series", batch_size=args.batch_size)
+        asked_mask = {"unmasked": accuracy(unmasked), "asked_series_masked": accuracy(masked)}
+        rows = [{"index": a["index"], "type": a["type"], "correct": a["prediction"] == a["reference"],
+                 "correct_asked_series_masked": b["prediction"] == b["reference"]}
+                for a, b in zip(unmasked, masked, strict=True)]
     result = {"summary": summary, "rules": verdict(summary, control, attention), "attention": attention,
               "checkpoint": args.checkpoint, "use_signal": dataset.use_signal, "quantization": quantization or None,
               "env": env_info()}
+    if asked_mask is not None:
+        result["asked_mask"] = asked_mask
     out = Path(args.out or Path(args.checkpoint).parent / "computed_eval")
     out.mkdir(parents=True, exist_ok=True)
     with (out / "predictions.jsonl").open("w") as f:
