@@ -1,0 +1,28 @@
+# Python 3.10 or newer. Same dependencies as pyproject.toml.
+# Install with:  pip install -r requirements.txt && pip install -e . --no-deps
+torch>=2.9
+transformers>=4.57.3,<4.58
+peft>=0.18
+accelerate>=1.0
+numpy>=1.26
+h5py>=3.10
+pywavelets>=1.5
+pyyaml>=6.0
+pandas>=2.0
+tqdm>=4.66
+huggingface_hub>=0.34
+requests>=2.31
+nltk>=3.8
+rouge-score>=0.1.2
+scikit-learn>=1.3
+scipy>=1.11
+matplotlib>=3.8
+# Optional extras used in our runs
+liger-kernel>=0.6,<0.8.5   # fused kernels (0.8.5 needs transformers 5)
+wandb>=0.18                # dashboard upload
+orjson                     # scripts/bench_latency.py only
+modal                      # scripts/modal_r6 (A10 cloud run) only
+einops>=0.8                # Flamingo baseline only
+einops-exts>=0.0.4         # Flamingo baseline only
+# Tests
+pytest>=8
