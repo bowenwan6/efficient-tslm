@@ -48,7 +48,8 @@ BADGES = {
     "pytorch": ("PyTorch", "2.9", "EE4C2C", "pytorch", "white"),
     "transformers": ("Transformers", "4.57", "FFD21E", "huggingface", "FFD21E"),
     "sglang": ("SGLang", "serving", "D55816", "sglang", None),
-    "status": ("status", "in progress", "1B5FAA", None, None),
+    "wandb": ("W&B", "dashboards", "FFBE00", "weightsandbiases", "FFBE00"),
+    "status": ("status", "complete", "2E7D32", None, None),
 }
 
 

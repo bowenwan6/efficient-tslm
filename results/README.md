@@ -4,8 +4,8 @@ One folder per measurement session, named by date and then the GPU or the topic.
 the raw outputs of its runs: metrics, predictions, resolved configs, environment records
 (`*.env.json`: GPU, versions, and the git commit where the code ran from a git checkout), training
 logs and, where drawn, figures. Checkpoints and datasets are not committed.
-The [evaluation index](../docs/evaluation/README.md) summarizes the recent ablations and links to the evaluation scripts.
-What each result shows, with the numbers, is in [`docs/README.md`](../docs/README.md).
+What each result shows, with the numbers, is in the [project record](../docs/README.md) for the work up to
+December 9 and in each folder's own README for December 14–17; the [main README](../README.md) summarizes both.
 
 Tracks: **HPML A** = training memory, **HPML B** = channel block-sparse attention, **HPML T3** =
 quantization, **IBM** = does the model read the series, and the fixes.
@@ -24,13 +24,13 @@ quantization, **IBM** = does the model read the series, and the fixes.
 | [`2026-12-09_rotation_precheck`](2026-12-09_rotation_precheck/README.md) | Dec 9 | H200 | IBM | size of the bypass vector under far shifts | rotation arm not trained | #16 |
 | [`2026-12-09_replicate_mix`](2026-12-09_replicate_mix/README.md) | Dec 9 | H200 | IBM | fix 1 with seed 1 at 4 epochs; bypass with mixed windows | at 4 epochs the arms swap; 4 epochs were too short | #19 |
 | [`2026-12-09_long_runs`](2026-12-09_long_runs/README.md) | Dec 9 | H200 | IBM | fix 1 at 8 epochs, seeds 0 and 1; paired and 4-vs-8-epoch comparisons; convergence checks; `figures/` | seed 0: 0.694 → 0.980, far shift 0.211 → 0.968 | #19 |
-| [`2026-12-14_rtx3090`](2026-12-14_rtx3090/README.md) | Dec 14–15 | RTX 3090 | HPML A | Matched reverse ablations, logs and scripts | Removing tiling improves training throughput with mixed accuracy across seeds | |
-| [`2026-12-15_a4000`](2026-12-15_a4000/README.md) | Dec 15 | RTX A4000 | HPML A | Paired efficiency and Own, Far, Swap comparisons | Faster candidates do not consistently meet the accuracy gate | |
-| [`2026-12-15_cookbook_ladder`](2026-12-15_cookbook_ladder/README.md) | Dec 15 | RTX 3090, RTX A4000 | HPML A | Cumulative R0–R9 ladder with memory, throughput, Own, and Far | SDPA first fits target batch 8 on RTX 3090. R3 reduces target memory to 4.29 GiB | |
-| [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | |
-| [`2026-12-17_hygon_followup`](2026-12-17_hygon_followup/README.md) | Dec 17 | Hygon | HPML A, IBM | Single-component ablations, Dense and Sparse inference, and eight-epoch Fix 1 | Fused loss lowers training memory and SDPA with merged LoRA lowers batch-1 latency on Hygon | |
-| [`2026-12-17_modal_r6_acceptance`](2026-12-17_modal_r6_acceptance/README.md) | Dec 17 | A10 | HPML A, IBM | R6 epochs 7–12, attention and masking, and paired official-v3 inference | Final delivery uses epoch 14 with merged LoRA. A10 batch-1 p50 falls 26.6% after warm-up | |
-| [`2026-12-17_accuracy_intervals`](2026-12-17_accuracy_intervals/README.md) | Dec 17 | CPU | HPML A, HPML B | Accuracy intervals across seeds and across questions, computed from the committed ladder and Hygon records | r6 and the channel mask are both unclear under the 3-point rule at one epoch, seed 0. SDPA, answer-only logits and bf16 LoRA exclude a loss above 3 points across 11 seeds | |
+| [`2026-12-14_rtx3090`](2026-12-14_rtx3090/README.md) | Dec 14–15 | RTX 3090 | HPML A | Matched reverse ablations, logs and scripts | Removing tiling improves training throughput with mixed accuracy across seeds | #25 |
+| [`2026-12-15_a4000`](2026-12-15_a4000/README.md) | Dec 15 | RTX A4000 | HPML A | Paired efficiency and Own, Far, Swap comparisons | Faster candidates do not consistently meet the accuracy gate | #25 |
+| [`2026-12-15_cookbook_ladder`](2026-12-15_cookbook_ladder/README.md) | Dec 15 | RTX 3090, RTX A4000 | HPML A | Cumulative R0–R9 ladder with memory, throughput, Own, and Far; `figures/` | SDPA first fits target batch 8 on RTX 3090. R3 reduces target memory to 4.29 GiB | #28 |
+| [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | #25 |
+| [`2026-12-17_hygon_followup`](2026-12-17_hygon_followup/README.md) | Dec 17 | Hygon | HPML A, IBM | Single-component ablations, Dense and Sparse inference, and eight-epoch Fix 1 | Fused loss lowers training memory and SDPA with merged LoRA lowers batch-1 latency on Hygon | #26 |
+| [`2026-12-17_modal_r6_acceptance`](2026-12-17_modal_r6_acceptance/README.md) | Dec 17 | A10G | HPML A, IBM | R6 epochs 7–12, attention and masking, and paired official-v3 inference; `final-epoch-14/` with `figures/` | Final delivery uses epoch 14 with merged LoRA: 98.19% Own on official v3 (98.25% unmerged). A10G batch-1 p50 falls 26.6% after warm-up | #29, #30 |
+| [`2026-12-17_accuracy_intervals`](2026-12-17_accuracy_intervals/README.md) | Dec 17 | CPU | HPML A, HPML B | Accuracy intervals across seeds and across questions, computed from the committed ladder and Hygon records; `figures/` | r6 and the channel mask are both unclear under the 3-point rule at one epoch, seed 0. SDPA, answer-only logits and bf16 LoRA exclude a loss above 3 points across 11 seeds | #34 |
 | [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
 
 All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.

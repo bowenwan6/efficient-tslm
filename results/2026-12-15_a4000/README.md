@@ -29,4 +29,14 @@ We started with the dense `r6` cookbook configuration and removed MLP tiling (`n
 
 On A4000, the paired accuracy loss interval was 2.59–5.83 percentage points for `no_tiles` and 3.66–6.87 for `combined`. Far improved in both A4000 pairs while Swap declined. The `no_encoder_gc` arms completed the efficiency benchmark and have no completed one-epoch quality comparison in this batch.
 
-[Experiment log](experiment-log.md) · [A4000 evidence archive](run-artifacts.zip) · [RTX 3090 results](../2026-12-14_rtx3090/README.md)
+## Run log
+
+| When | GPUs | What ran | Outcome |
+|---|---|---|---|
+| Dec 15 | RTX A4000 GPUs 4–7 | Matched `r6` pairs for `no_encoder_gc` seeds 0 and 1, `no_tiles` seed 2 and `combined` seed 0; each arm a 20-step smoke and a 300-step benchmark at microbatch 8 | All four benchmarks completed (table above) |
+| Dec 15 | same batch | The four one-epoch runs | Interrupted at about 1,540–1,620 steps, without final checkpoints or quality results; their 300-step results were kept |
+| Dec 15 | RTX A4000 GPUs 6–7 | The epoch stage again for `no_tiles` seed 2 and `combined` seed 0, then Own, Far and Swap for both arms of each pair | Both pairs completed (table above) |
+
+Within each pair only the selected switches change; model, data and sample order are the same. The A4000 evaluations used 3,362 original questions per model. The quality verdicts compare with `r6`; the cookbook's formal comparison is against the first trainable rung.
+
+[A4000 evidence archive](run-artifacts.zip) (configs, CSV traces, training and evaluation logs, predictions, paired verdicts; the checkpoints are in a local backup, not in the repository) · [RTX 3090 results](../2026-12-14_rtx3090/README.md)
