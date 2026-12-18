@@ -30,6 +30,7 @@ quantization, **IBM** = does the model read the series, and the fixes.
 | [`2026-12-16_hygon_six_hour`](2026-12-16_hygon_six_hour/README.md) | Dec 16 | Hygon | HPML A | Single-component ablations, fixed-checkpoint inference, and 74 seed evaluations | Answer-only lowers training memory and increases throughput | |
 | [`2026-12-17_hygon_followup`](2026-12-17_hygon_followup/README.md) | Dec 17 | Hygon | HPML A, IBM | Single-component ablations, Dense and Sparse inference, and eight-epoch Fix 1 | Fused loss lowers training memory and SDPA with merged LoRA lowers batch-1 latency on Hygon | |
 | [`2026-12-17_modal_r6_acceptance`](2026-12-17_modal_r6_acceptance/README.md) | Dec 17 | A10 | HPML A, IBM | R6 epochs 7–12, attention and masking, and paired official-v3 inference | Final delivery uses epoch 14 with merged LoRA. A10 batch-1 p50 falls 26.6% after warm-up | |
+| [`2026-12-17_accuracy_intervals`](2026-12-17_accuracy_intervals/README.md) | Dec 17 | CPU | HPML A, HPML B | Accuracy intervals across seeds and across questions, computed from the committed ladder and Hygon records | r6 and the channel mask are both unclear under the 3-point rule at one epoch, seed 0. SDPA, answer-only logits and bf16 LoRA exclude a loss above 3 points across 11 seeds | |
 | [`memory`](memory) | | | | output folder of `make memory-paper`, `make memory-t1` and `make plot` | | |
 
 All figures in the folders are drawn by `scripts/readme_figures.py` from the files next to them.
