@@ -2,7 +2,12 @@
 
 **Efficient fine-tuning of a time-series language model on industrial sensor data**<br>
 HPML (COMS E6998-006), Columbia University, Fall 2026 · mentored project Dhaval_7 (Dr. Dhaval Patel, IBM Research)<br>
-State of the repository on December 9, 2026. A PDF copy of this page is [`project_record.pdf`](project_record.pdf).
+State of the repository on December 9, 2026.
+
+> **Scope.** This record covers November 7 to December 9. The later runs (December 14–17: the
+> memory optimizations on 24 GB GPUs, the one-component ablations, the accuracy intervals and the
+> final r6 model, 98.25% on the official test after training on one A10G) are summarized in the [main README](../README.md)
+> and documented in their [results folders](../results/README.md). Repository history: §13.
 
 This page collects everything the repository shows, from November 7 to December 9, in one place:
 what we changed and why, which datasets we used, every result with its numbers, the folder
@@ -36,7 +41,7 @@ The project has two tracks:
 9. [IBM: operating-condition residual (fix 2) and other attempts](#9-ibm-operating-condition-residual-fix-2-and-other-attempts)
 10. [Where everything is](#10-where-everything-is)
 11. [Limits and open items](#11-limits-and-open-items)
-12. [Using this record for the report and the slides](#12-using-this-record-for-the-report-and-the-slides)
+12. [Figures](#12-figures)
 13. [Repository history](#13-repository-history)
 14. [Glossary](#14-glossary)
 
@@ -806,26 +811,9 @@ Say these in the report; the course asks to state limitations explicitly.
 
 ---
 
-## 12. Using this record for the report and the slides
+## 12. Figures
 
-The report is IEEE conference format in LaTeX, with seven sections (course slides, "Report
-structure"). Material for each:
-
-| Report section | Material here |
-|---|---|
-| 1 Abstract | §1 table: 125.7 → 4.8 GiB per window; 10-cycle OOM → 10.3 GiB; sparse 2.39× kernel, 1.52× step at 50k; leak 66.7% → 0; fix 1 0.694 → 0.980 |
-| 2 Introduction | TSLMs for industrial sensors (AssetOpsBench), the cost of fine-tuning (OpenTSLM's 93.3 GiB), and the question whether the model reads the series |
-| 3 Model and data | §2.1, §2.2, §7.1, §7.2 |
-| 4 Training and profiling methodology | §2.3, §3.1, §3.6, §7.3 (rules fixed before runs, controls, paired bootstrap) |
-| 5 Performance-tuning methodology | §3.2 (each change and why), §4.1 (the mask) |
-| 6 Experimental results | §3.3-3.5, §4.2, §5.1; for the IBM track §6, §8, §9 |
-| 7 Conclusion | §3.7, §4.2 verdict, §8.4 "What it shows", §11 |
-
-**Every number in the report needs** hardware, dtype, batch size or context length, warm-up,
-repetitions and the baseline (course requirement). They are in the tables' notes above and in
-each run's `config.json` and `*.env.json`.
-
-**Figures** (each has a light and a dark version; use the light one in the PDF):
+Each figure has a light and a dark version (`_dark.png`).
 
 | Figure | File |
 |---|---|
@@ -845,6 +833,9 @@ each run's `config.json` and `*.env.json`.
 | Position embedding fix | `results/2026-11-18_h200/figures/position_ablation_light.png` |
 | Attention flow and answer probe | `results/2026-11-18_h200/figures/attention_flow_light.png` |
 | Fix 1, 8 epochs, with and without the bypass | `results/2026-12-09_long_runs/figures/fix1_bypass_light.png` |
+| Memory at batch 8 on an RTX 3090, one optimization at a time (Dec 15) | `results/2026-12-15_cookbook_ladder/figures/ladder_3090_light.png` |
+| Accuracy change against r0 with 95% intervals (Dec 17) | `results/2026-12-17_accuracy_intervals/figures/harm_intervals_light.png` |
+| The final r6 model: accuracy by epoch and with the series hidden (Dec 17) | `results/2026-12-17_modal_r6_acceptance/final-epoch-14/figures/r6_final_light.png` |
 
 `python scripts/readme_figures.py` redraws the charts from the result files and
 `python scripts/readme_diagrams.py` the diagrams (`--only` for some, in both).
@@ -870,6 +861,18 @@ statements document who did what; each member writes their own statement.
 | #17 | Dec 9 | DeepStack code and the 8-epoch rules (bowenwan6) |
 | #18 | closed, superseded by #19 | seed 1 and mixed windows at 4 epochs (bowenwan6) |
 | #19 | Dec 9 | fix 1 at 8 epochs, seeds 0 and 1 (bowenwan6) |
+| #20, #21, #22 | Dec 9 | This project record, the README architecture and token diagrams (bowenwan6) |
+| #23 | Dec 14 | Small-GPU cookbook: the guide, rung configs r0–r10 and `final`, the convergence and rung-table scripts (bowenwan6) |
+| #25 | Dec 16 | Hygon one-component ablations and inference screening; the Dec 14–15 RTX 3090 and RTX A4000 reverse ablations (yuxin0923) |
+| #26 | Dec 16 | Hygon follow-up: fused loss, Liger, sparse mask, inference with merged LoRA, fix 1 for 8 epochs on official v3 (yuxin0923) |
+| #28 | Dec 17 | Cumulative r0–r9 ladder on RTX 3090 and RTX A4000 (ml7523) |
+| #29, #30 | Dec 17 | r6 trained for 15 epochs on one A10G (Modal): attention and masking checks, official-v3 inference, final epoch 14 (yuxin0923) |
+| #24, #31 | Dec 18 | Cookbook forward-ablation runners; the Modal r6 training scripts (ml7523) |
+| #32 | Dec 18 | Profiler trace summary: the busy window ends at the latest GPU event, across streams (GEOFFREY0827) |
+| #33 | closed Dec 18, not merged | accuracy intervals, superseded by #34 (Dalanyooo) |
+| #34 | Dec 18 | Accuracy intervals across seeds and across questions (Dalanyooo) |
+| #27 | Dec 18 | Two architecture figures matching the report's Fig. 1 (Dalanyooo) |
+| #35 | Dec 18 | README rewritten around the report (series repair first), with the December 14–17 results, a redrawn architecture diagram and three new charts; duplicate notes removed (bowenwan6) |
 
 Branches not merged: `yhr_ts` (GEOFFREY0827: hooks and a modality-ablation analysis under
 `src/efficient_tslm/interp`), `dataset` (the mentor's three diagnosis scenarios).

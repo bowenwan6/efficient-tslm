@@ -108,9 +108,9 @@ class Board:
         else:
             self.text(cx, y + h / 2, title, size=size, weight="bold", ha="center", color=ink, fit=w - 0.16)
 
-    def tag(self, x, y, w, h, s, kind="hpml", size=8.3):
+    def tag(self, x, y, w, h, s, kind="hpml", size=8.3, dashed=False):
         fill, edge, ink = self.colors(kind)
-        self.rect(x, y, w, h, fill, edge, radius=0.05)
+        self.rect(x, y, w, h, fill, edge, radius=0.05, dashed=dashed)
         self.text(x + w / 2, y + h / 2, s, size=size, ha="center", color=ink, fit=w - 0.14)
 
     def lane(self, x, y, w, h, title, sub="", label_y=None):
@@ -156,57 +156,67 @@ class Board:
 
 
 def architecture(theme: Theme, out: Path) -> None:
-    b = Board(theme, 4.85, "The model, and where each change acts",
-              "OpenTSLM-SoftPrompt with Llama-3.2-1B. Gray boxes are the released model; blue tags are the HPML "
-              "changes\n(A: training memory, B: sparse attention); orange marks the changes in the IBM-track runs "
-              "(computed questions).")
+    """The model as in the report's Fig. 1: orange marks the repairs, blue the training optimizations."""
+    b = Board(theme, 5.2, "The model, and where each change acts",
+              "OpenTSLM-SoftPrompt with Llama-3.2-1B. Gray boxes are the released model; orange marks the repairs "
+              "that make it read\nthe series (part 1); blue marks the six training optimizations (part 2). The "
+              "dashed channel mask is optional and was dropped.")
     t, w = b.t, b.w
-    b.lane(0.25, 2.42, 8.3, 1.53, "Series", "per channel", label_y=3.26)
-    b.lane(0.25, 0.12, 8.3, 2.15, "Text + LLM", "soft prompt", label_y=1.76)
+    b.lane(0.25, 2.42, 8.3, 1.83, "Series", "per channel", label_y=3.54)
+    b.lane(0.25, 0.12, 8.3, 2.18, "Text + LLM", "soft prompt", label_y=1.74)
     h = 0.68
+    xs = (1.4, 2.9, 4.4, 6.0)  # left edges of the first four columns
+    ws = (1.25, 1.25, 1.35, 1.2)
 
     # series path
-    y = 2.92
-    b.box(1.45, y, 1.3, h, "Sensor window", "33 channels × 600 steps")
-    b.box(3.0, y, 1.3, h, "Normalize", "z-score each channel")
-    b.box(4.55, y, 1.45, h, "Encoder", "p samples → 1 token, 6 layers")
-    b.box(6.25, y, 1.2, h, "Projector", "128 → 2048 dims")
+    y = 3.2
+    for x, wd, (title, sub) in zip(xs, ws, (("Sensor window", "33 channels × 600 steps"),
+                                            ("Normalize", "z-score each channel"),
+                                            ("Encoder", "p samples → 1 token"),
+                                            ("Projector", "128 → 2048 dims")), strict=True):
+        b.box(x, y, wd, h, title, sub)
     mid = y + h / 2
-    for x0, x1 in ((2.75, 3.0), (4.3, 4.55), (6.0, 6.25)):
-        b.arrow([(x0, mid), (x1, mid)])
-    b.tag(4.55, 2.55, 1.45, 0.25, "position embedding std 0.02", kind="ibm")
+    for i in range(3):
+        b.arrow([(xs[i] + ws[i], mid), (xs[i + 1], mid)])
+    b.tag(xs[2], 2.84, ws[2], 0.25, "position std 0.02", kind="ibm")
+    b.tag(xs[2], 2.53, ws[2], 0.25, "encoder checkpointing")
 
     # projector output, plus the bypass, into the soft prompt
-    px, node, gap, sx = 6.85, 2.66, 2.345, 4.55 + 1.45 / 2
+    px, node, gap, sx = xs[3] + ws[3] / 2, 2.94, 2.36, xs[2] + ws[2] / 2
     b.arrow([(px, y), (px, node + 0.075)], head=False)
     b.plus(px, node)
-    b.arrow([(px, node - 0.075), (px, gap), (sx, gap), (sx, 2.1)])
-    top = 3.76
-    b.ax.add_patch(Circle((4.425, mid), 0.03, color=w.edge, zorder=6))
-    b.arrow([(4.425, mid), (4.425, top), (7.85, top), (7.85, node), (px + 0.075, node)], color=w.edge)
-    b.text((4.425 + 7.85) / 2, top + 0.105, "Fix 1 · level bypass: each patch's mean and std through a linear layer",
-           size=8.3, ha="center", color=w.ink, fit=3.3)
+    b.arrow([(px, node - 0.075), (px, gap), (sx, gap), (sx, 2.08)])
+    top, dot, right = 4.06, xs[2] - 0.125, 7.75
+    b.ax.add_patch(Circle((dot, mid), 0.03, color=w.edge, zorder=6))
+    b.arrow([(dot, mid), (dot, top), (right, top), (right, node), (px + 0.075, node)], color=w.edge)
+    b.text((dot + right) / 2, top + 0.1, "level bypass: each patch's mean and std through one linear layer",
+           size=8.3, ha="center", color=w.ink, fit=3.6)
 
     # the statistics that the released prompt writes as text
-    nx, tx = 3.3, 2.1
-    b.arrow([(nx, y), (nx, gap), (tx, gap), (tx, 2.1)], dashed=True)
-    b.text(nx - 0.08, 2.67, "mean and std, as text", size=8.3, ha="right", color=t.ink2)
-    b.tag(3.42, 2.55, 0.86, 0.25, "IBM runs: off", kind="ibm")
+    nx, tx = xs[1] + 0.12, xs[0] + ws[0] / 2
+    b.arrow([(nx, y), (nx, gap), (tx, gap), (tx, 2.08)], dashed=True)
+    b.text(nx - 0.08, 2.72, "mean and std, as text", size=8.3, ha="right", color=t.ink2)
+    b.tag(nx + 0.12, 2.84, xs[1] + ws[1] - nx - 0.12, 0.25, "off when repaired", kind="ibm")
 
     # text path and language model
-    y2 = 1.42
-    b.box(1.45, y2, 1.3, h, "Prompt text", "header, lines, question")
-    b.box(3.0, y2, 1.3, h, "Text tokens", "Llama embedding")
-    b.box(4.55, y2, 1.45, h, "Soft prompt", "line k, then its series tokens")
-    b.box(6.25, y2, 1.2, h, "Llama-3.2-1B", "16 layers, LoRA r16")
-    b.box(7.7, y2, 0.72, h, "Answer", "generated")
+    y2 = 1.4
+    out_x, out_w = 7.48, 1.0
+    for x, wd, (title, sub) in zip(xs + (out_x,), ws + (out_w,), (("Prompt text", "header, lines, question"),
+                                                              ("Text tokens", "Llama embedding"),
+                                                              ("Soft prompt", "text and series tokens"),
+                                                              ("Llama-3.2-1B", "16 layers, LoRA r16"),
+                                                              ("Output layer", "answer")), strict=True):
+        b.box(x, y2, wd, h, title, sub)
     mid2 = y2 + h / 2
-    for x0, x1 in ((2.75, 3.0), (4.3, 4.55), (6.0, 6.25), (7.45, 7.7)):
+    for x0, x1 in ((xs[0] + ws[0], xs[1]), (xs[1] + ws[1], xs[2]), (xs[2] + ws[2], xs[3]), (xs[3] + ws[3], out_x)):
         b.arrow([(x0, mid2), (x1, mid2)])
-    b.tag(1.45, 1.03, 2.85, 0.25, "IBM runs: no mean/std text, line “Channel k:” only", kind="ibm")
-    for i, s in enumerate(("A · SDPA attention, gradient checkpointing", "A · logits for the answer tokens only",
-                           "B · channel block-sparse attention mask")):
-        b.tag(6.25, 1.03 - i * 0.33, 2.17, 0.25, s)
+    b.tag(xs[0], 1.03, xs[1] + ws[1] - xs[0], 0.25, "repaired: no mean or std in the text", kind="ibm")
+    llama_w = 1.66
+    llama_x = px - llama_w / 2
+    for i, s in enumerate(("SDPA, gradient checkpointing", "bf16 LoRA compute, tiled MLP")):
+        b.tag(llama_x, 1.03 - i * 0.33, llama_w, 0.25, s)
+    b.tag(llama_x, 1.03 - 2 * 0.33, llama_w, 0.25, "channel mask (optional)", dashed=True)
+    b.tag(out_x, 1.03, out_w, 0.25, "answer-only logits")
     b.save(out)
 
 
