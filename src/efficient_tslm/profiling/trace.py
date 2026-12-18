@@ -54,7 +54,8 @@ def summarize_trace(path: str | Path, steps: int) -> dict:
         else:
             end = max(end, e)
     busy += end - start
-    window = intervals[-1][1] - intervals[0][0]
+    # The merged interval ends at the latest finish, even across overlapping streams.
+    window = end - intervals[0][0]
 
     cpu, gpu = defaultdict(float), defaultdict(float)
     for e in spans:
