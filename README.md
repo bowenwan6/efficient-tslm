@@ -524,8 +524,11 @@ efficient-tslm/
 │   └── cookbook/          # the 24 GB GPU guide and the forward ablation
 ├── assets/                # README diagrams and badges
 ├── data/splits/           # the clean split (signals are downloaded, not committed)
+├── deliverables/          # final presentation slides
 ├── tests/                 # CPU unit tests with a tiny random Llama (GPU-only tests skip on a CPU)
-└── third_party/           # OpenTSLM (SoftPrompt, Flamingo) and OpenFlamingo sources, unchanged, MIT
+├── third_party/           # OpenTSLM (SoftPrompt, Flamingo) and OpenFlamingo sources, unchanged, MIT
+├── requirements.txt       # the dependencies of pyproject.toml, plus optional extras and pytest
+└── LICENSE                # MIT; code under third_party/ keeps its own license
 ```
 
 ## Hardware and software
