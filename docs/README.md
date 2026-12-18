@@ -873,6 +873,9 @@ statements document who did what; each member writes their own statement.
 | #34 | Dec 18 | Accuracy intervals across seeds and across questions (Dalanyooo) |
 | #27 | Dec 18 | Two architecture figures matching the report's Fig. 1 (Dalanyooo) |
 | #35 | Dec 18 | README rewritten around the report (series repair first), with the December 14–17 results, a redrawn architecture diagram and three new charts; duplicate notes removed (bowenwan6) |
+| #36 | Dec 18 | MIT license and `requirements.txt` (Dalanyooo) |
+| #37 | closed Dec 18, not merged | final presentation slides, superseded by #38 (Dalanyooo) |
+| #38 | Dec 18 | Final presentation slides in `deliverables/` (Dalanyooo) |
 
 Branches not merged: `yhr_ts` (GEOFFREY0827: hooks and a modality-ablation analysis under
 `src/efficient_tslm/interp`), `dataset` (the mentor's three diagnosis scenarios).
