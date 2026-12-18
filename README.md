@@ -1,20 +1,23 @@
 <div align="center">
 
-# Efficient Fine-Tuning and Edge Quantization of a Time-Series Language Model
+# Two Tales of One Model
 
-**Industrial sensor data · fine-tuning on one 24 GB GPU · channel block-sparse attention · a model that reads the series**
+### Modality fusion and training efficiency in a time-series language model
+
+**A model that reads its sensor channels · 125.7 → 4.0 GiB of training memory · batch 8 on a 24 GB RTX 3090**
 
 [![CI](https://github.com/bowenwan6/efficient-tslm/actions/workflows/ci.yml/badge.svg)](https://github.com/bowenwan6/efficient-tslm/actions/workflows/ci.yml)
 [![Python 3.10+](assets/badges/python.svg)](pyproject.toml)
 [![PyTorch 2.9](assets/badges/pytorch.svg)](https://pytorch.org)
 [![Transformers 4.57](assets/badges/transformers.svg)](https://github.com/huggingface/transformers)
 [![SGLang for serving](assets/badges/sglang.svg)](https://github.com/sgl-project/sglang)
-![Status: in progress](assets/badges/status.svg)
+[![W&B dashboards](assets/badges/wandb.svg)](#experiment-tracking)
+![Status: complete](assets/badges/status.svg)
 
 HPML (COMS E6998-006) · Columbia University · Fall 2026 · Team 11<br>
 Mentored project Dhaval_7 · Dr. Dhaval Patel, IBM Research ([AssetOpsBench](https://github.com/IBM/AssetOpsBench))
 
-[Overview](#overview) · [Results](#results-at-a-glance) · [Architecture](#architecture) · [HPML track](#hpml-track-cheaper-fine-tuning) · [IBM track](#ibm-track-does-the-model-read-the-series) · [Getting started](#getting-started) · [Reproducing](#reproducing-the-results) · [Evaluation records](docs/evaluation/README.md) · [Team](#team) · [**Full project record**](docs/README.md)
+[Overview](#overview) · [Model](#the-model) · [**Part 1: reading the series**](#part-1-make-the-model-read-the-series) · [**Part 2: a 24 GB GPU**](#part-2-fine-tune-on-a-24-gb-gpu) · [**Part 3: the final model**](#part-3-test-for-harm-and-train-the-final-model) · [Limitations](#limitations) · [Dashboards](#experiment-tracking) · [Reproduce](#reproduce) · [Team](#team)
 
 </div>
 
@@ -22,179 +25,252 @@ Mentored project Dhaval_7 · Dr. Dhaval Patel, IBM Research ([AssetOpsBench](htt
 
 ## Overview
 
-Machines and inspection robots record long multichannel signals: vibration, pressure,
-temperature, speed. A **time-series language model (TSLM)** reads such a signal together with a
-question and answers in plain language, for example which sensor shows a fault or whether an
-engine needs maintenance. To be useful at an industrial site it has to be cheap to fine-tune on
-that site's data, and its answers have to come from the signal, not from shortcuts in the prompt.
+Machines such as aircraft engines carry many sensors, and the people who maintain them ask
+questions in plain language [3]: which sensor is abnormal, is its level rising or falling? A
+**time-series language model (TSLM)** turns each signal into tokens that a language model reads
+together with the question. Machines and sites differ, so an operator may need to fine-tune such a
+model on its own data, on the GPU it has.
 
-We fine-tune **OpenTSLM-SoftPrompt** [1] with **Llama-3.2-1B** and LoRA on **EngineMT-QA** [2], a
-turbofan-engine benchmark. Each question comes with a window of 33 sensor channels × 600 time
-steps, some with a whole 10-cycle engine history, and the questions go from describing the signal
-to choosing a maintenance decision. The project has two tracks.
+We fine-tune **OpenTSLM-SoftPrompt** [1] with **Llama-3.2-1B** and LoRA [4] on **EngineMT-QA** [2],
+turbofan-engine data with 33 sensor channels × 600 time steps per window. The project works in
+three steps:
 
-**HPML track: make fine-tuning cheap.** OpenTSLM reports 93.3 GiB of peak GPU memory at about
-5,000 time-series tokens, far beyond the 24 GB GPUs an industrial user has. We measured where the
-memory goes: most of it comes from the training code, not from the model.
-- **A. Training memory (VRAM reduction).** SDPA attention, logits for the answer tokens only and
-  gradient checkpointing take one engine window from **125.7 to 4.8 GiB** (26× less). A whole
-  10-cycle history (50k tokens), out of memory on a 141 GB H200 with the released code, needs
-  **10.3 GiB** with every switch. The loss and the gradients stay within tolerances set in advance,
-  and 98.1% of the answers are identical after one epoch.
-- **B. Channel block-sparse attention.** A FlexAttention mask in which each channel attends only to
-  itself and the header skips about 95% of the attention blocks at 50k tokens: the attention kernel
-  runs **2.39×** and a training step **1.52×** faster on an H200.
+| | Question | Answer |
+|---|---|---|
+| **[1. Repair](#part-1-make-the-model-read-the-series)** | Does the fine-tuned model read the sensor series? | **No.** It answered from the mean and standard deviation written in the prompt, and its encoder gave the same tokens for every input. We remove that text, start the position embedding smaller and add a **level bypass**. The bypass alone takes accuracy from 0.694 to **0.980**, and hiding the asked channel then costs 0.364 of accuracy instead of 0.106. |
+| **[2. Optimize](#part-2-fine-tune-on-a-24-gb-gpu)** | Can the repaired model be fine-tuned on a 24 GB GPU? | **Yes.** Six standard techniques take one engine window from **125.7 to 4.0 GiB** on an H200. Added one at a time on short questions, they bring batch 8 down to **3.4 GiB** on an RTX 3090, where the unoptimized model runs out of memory. |
+| **[3. Test for harm](#part-3-test-for-harm-and-train-the-final-model)** | Do the optimizations cost accuracy? | One-epoch tests cannot tell: accuracy varies between seeds by more than our 3-point margin. Trained for 15 epochs, the model with all six reaches **98.25%** on the official test. Channel block-sparse attention is dropped. |
 
-**IBM track (the mentor's question): does the model actually read the sensor data?** With
-OpenTSLM's prompt it does not. The answers come from the per-channel "mean …, std …" text, and
-the trained encoder gives the same tokens for every input. We fixed the data and the evaluation (a
-leak-free split, questions whose answers are computed from the series, controls and pass/fail
-rules set before the runs), found why the encoder collapses, and changed the model:
-- **Level bypass (fix 1):** each patch's mean and standard deviation reach the language model
-  through one linear layer. Accuracy on computed questions goes from **0.694 to 0.980** (8 epochs,
-  seed 0).
-- **Operating-condition residual (fix 2):** also the part of each channel that the flight condition
-  does not explain. More accurate (0.931 at 4 epochs), but by our rules the verdict is "unclear".
-
-The **[full project record](docs/README.md)** ([PDF](docs/project_record.pdf)) has every
-experiment with its numbers, what it shows and where its files are, the datasets, the limits and a
-map to the report. [`results/README.md`](results/README.md) lists every results folder.
+Part 1 was our mentor's question and is the part with the most new findings. It also had to come
+first: as long as the model answered from the prompt text, its accuracy could not show whether an
+optimization had done harm.
 
 ## Results at a glance
 
 <table>
   <tr>
-    <td align="center" width="20%"><h3>26×</h3>less training memory for one engine window<br><sub>125.7 → 4.8 GiB at 5,666 tokens (4.0 with all switches)</sub></td>
-    <td align="center" width="20%"><h3>10.3 GiB</h3>for a 10-cycle engine history<br><sub>50,217 tokens; the released code runs out of memory on a 141 GB H200</sub></td>
-    <td align="center" width="20%"><h3>2.39×</h3>faster attention at 50k tokens<br><sub>channel block-sparse mask on an H200; 1.52× per training step</sub></td>
-    <td align="center" width="20%"><h3>0</h3>windows shared by train and test<br><sub>in our clean split; 66.7% of the released test pairs also appear in training</sub></td>
-    <td align="center" width="20%"><h3>0.694 → 0.980</h3>accuracy with the level bypass<br><sub>computed questions, 8 epochs, seed 0; unseen shifts followed 0.211 → 0.968</sub></td>
+    <td align="center" width="20%"><h3>0.694 → 0.980</h3>accuracy with the level bypass<br><sub>computed questions from unseen engines, 8 epochs, seed 0; chance 0.279</sub></td>
+    <td align="center" width="20%"><h3>98.25%</h3>final model on the official test<br><sub>all six optimizations, epoch 14 of 15 on one 24 GB A10G; 3,362 questions; 98.19% with LoRA merged</sub></td>
+    <td align="center" width="20%"><h3>125.7 → 4.0 GiB</h3>training memory for one engine window<br><sub>5,666 tokens, batch 1, H200; step time 654 → 203 ms</sub></td>
+    <td align="center" width="20%"><h3>OOM → 3.4 GiB</h3>batch 8 on a 24 GB RTX 3090<br><sub>~570-token computed questions; the unoptimized model runs out of memory</sub></td>
+    <td align="center" width="20%"><h3>OOM → 10.3 GiB</h3>a whole 10-cycle engine history<br><sub>50,217 tokens; the released code runs out of memory on a 141 GB H200</sub></td>
   </tr>
 </table>
 
-| Track | What we changed | Result | Details |
-|---|---|---|---|
-| HPML A | SDPA, answer-only logits, gradient checkpointing; bf16 LoRA compute, encoder checkpointing, tiled MLP | one window 125.7 → 4.8 → 4.0 GiB; 10-cycle history OOM → 22.4 → 10.3 GiB; loss and gradients unchanged within pre-set tolerances; 98.1% identical answers after one epoch | [record §3](docs/README.md#3-hpml-a-training-memory-vram-reduction) |
-| HPML B | channel block-sparse attention (FlexAttention `BlockMask`) | kernel 2.39×, step 1.52× at 50k tokens on an H200 (A100: 1.20×, 1.07×); on the H200 slower below about 20k tokens; below the speed-ups set in advance, so the masked model was not fine-tuned | [record §4](docs/README.md#4-hpml-b-channel-block-sparse-attention) |
-| HPML | simulated quantization of weights and tokens | 8-bit weights lose nothing; series tokens need their own scale at 4 bits | [record §5](docs/README.md#5-other-hpml-measurements-you-can-use) |
-| IBM | diagnosis | the released recipe answers from the statistics text; position embedding std 1.0 makes the encoder collapse; none of eleven models reads the series for EngineMT-QA perception | [record §6](docs/README.md#6-ibm-does-the-model-read-the-series) |
-| IBM | dataset and evaluation fixes | clean split (0 shared windows), computed questions with a chance-level question-only control, pass/fail rules committed before the runs, two training-path bugs fixed | [record §7](docs/README.md#7-ibm-dataset-and-evaluation-fixes) |
-| IBM | level bypass (fix 1) | 8 epochs: 0.694 → 0.980 (seed 0) and 0.719 → 0.955 (seed 1); formally only seed 0 counts | [record §8](docs/README.md#8-ibm-level-bypass-fix-1) |
-| IBM | operating-condition residual (fix 2) | 0.931 at 4 epochs, but no more reliance on the asked channel: unclear | [record §9](docs/README.md#9-ibm-operating-condition-residual-fix-2-and-other-attempts) |
-
-## Architecture
-
-### The model
+## The model
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/architecture_dark.png">
-  <img src="assets/diagrams/architecture_light.png" alt="The model: each sensor channel is z-scored, cut into patches, encoded and projected to series tokens; the prompt text with one line per channel is embedded; the soft prompt interleaves each channel's line with its series tokens and goes through Llama-3.2-1B with LoRA to the answer. Blue tags mark where SDPA attention, gradient checkpointing, answer-only logits and the channel mask act; orange marks the IBM-track changes: no z-score or statistics text, position embedding std 0.02 and the level bypass around the encoder." width="100%">
+  <img src="assets/diagrams/architecture_light.png" alt="The model and where each change acts. Series row: sensor window (33 channels by 600 steps), normalize (z-score each channel; off when repaired), encoder (p samples to 1 token; position embedding std 0.02 in orange, encoder checkpointing in blue), projector (128 to 2048 dimensions), and the level bypass in orange: each patch's mean and std through one linear layer, added after the projector. Text row: prompt text (repaired: no mean or std in the text), text tokens, soft prompt with text and series tokens, Llama-3.2-1B with LoRA r16 (SDPA and gradient checkpointing, bf16 LoRA compute and tiled MLP in blue; the optional channel mask dashed), and the output layer with answer-only logits." width="100%">
 </picture>
 
 OpenTSLM-SoftPrompt turns every sensor channel into a few "soft" tokens that the language model
-reads between ordinary text tokens.
-
-1. **Series path, one channel at a time.** The released recipe z-scores each channel over the
-   window and writes its mean and standard deviation into the text. The encoder cuts the channel
-   into patches of *p* samples: *p* = 4 in the memory runs (150 tokens per channel) and *p* = 60 in
-   the accuracy runs (10 tokens per channel). It embeds each patch with a bias-free `Conv1d`, adds
-   a learned position embedding, and applies a LayerNorm and six Transformer layers (128
-   dimensions, 8 heads). The projector (LayerNorm, linear 128 → 2048, GELU) brings every patch to
-   Llama's embedding size.
-2. **Text path.** A header, one line per channel ("Channel 7, mean 0.4123, std 0.0871:") and the
-   question go through Llama's tokenizer and embedding table.
-3. **Soft prompt and language model.** Each channel's text line is followed by its series tokens,
-   then come the question and the answer. **Llama-3.2-1B** (16 layers, 2,048 dimensions, 32 query
-   and 8 key-value heads) reads this sequence with LoRA adapters (rank 16, alpha 32) on all of its
-   linear layers. The encoder, the projector and the adapters are trained; the loss is the
-   next-token loss on the answer.
+reads between ordinary text tokens. The encoder cuts each channel into patches of *p* samples
+(*p* = 60 in the accuracy runs, 4 in the long-input memory runs), embeds each patch, adds a
+learned position embedding and runs six small Transformer layers; a projector maps every patch to
+Llama's 2,048 dimensions. In the prompt each channel's text line is followed by its series tokens,
+then come the question and the answer. **Llama-3.2-1B** (16 layers) reads the sequence with LoRA
+adapters (rank 16, alpha 32); the encoder, the projector and the adapters are trained on the
+answer tokens.
 
 Our model class, `EfficientSoftPrompt` in
 [`src/efficient_tslm/models/softprompt.py`](src/efficient_tslm/models/softprompt.py), subclasses
 OpenTSLM's `OpenTSLMSP`. Every change is a switch in the config; with all switches off it runs the
 released code.
 
-| Change | Track | Acts on | Config |
-|---|---|---|---|
-| SDPA attention | HPML A | attention in every Llama layer | `model.attn: sdpa` |
-| Logits for the answer tokens only | HPML A | LM head and loss | `model.loss: answer_only` |
-| Gradient checkpointing | HPML A | every Llama layer | `model.gradient_checkpointing: true` |
-| bf16 LoRA compute, encoder checkpointing, tiled MLP | HPML A | adapters, encoder, MLP blocks | `model.bf16_compute`, `model.encoder_checkpointing`, `model.tiled_mlp_chunk` |
-| Channel block-sparse mask | HPML B | attention in every Llama layer | `model.attn: flex_channel` |
-| No z-score (values as stored), no statistics text | IBM | the series input and the prompt | `data.normalize: none`, `data.stats_text: false` |
-| Position embedding started at std 0.02 | IBM | encoder | `model.pos_init_std: 0.02` |
-| Level bypass (fix 1) | IBM | projector output | `model.level_bypass: true` |
-| Operating-condition residual (fix 2) | IBM | projector output | `model.condition_residual: <fitted model>` |
+| Part | Change | Config |
+|---|---|---|
+| 1 | No mean/std text in the prompt; values as stored, no z-score | `data.stats_text: false`, `data.normalize: none` |
+| 1 | Position embedding initialized at std 0.02 instead of 1.0 | `model.pos_init_std: 0.02` |
+| 1 | Level bypass: each patch's mean and std through one zero-initialized linear layer | `model.level_bypass: true` |
+| 2 | SDPA attention | `model.attn: sdpa` |
+| 2 | Logits for the answer tokens only | `model.loss: answer_only` |
+| 2 | Gradient checkpointing of the language model | `model.gradient_checkpointing: true` |
+| 2 | bf16 LoRA compute | `model.bf16_compute: true` |
+| 2 | Encoder checkpointing | `model.encoder_checkpointing: true` |
+| 2 | Tiled MLP | `model.tiled_mlp_chunk: 128` |
+| 2 | Channel block-sparse attention (tested, not adopted) | `model.attn: flex_channel` |
 
-### Inputs as token sequences
+---
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/tokens_dark.png">
-  <img src="assets/diagrams/tokens_light.png" alt="Top: one engine window as the model reads it, schematic: a header, then for each of the 33 channels a text line such as 'Channel 1, mean 0.4123, std 0.0871:' and 150 series tokens that the encoder makes from 600 samples, 4 samples per token, then the question and the answer; 4,950 series tokens and 716 text and answer tokens make 5,666. Bottom: three inputs to the same scale: one window, 5,666 tokens; a 10-cycle history, about 50,200 tokens, 8.9 times as long with 79 times the attention work; a computed question at 60 samples per token, about 570 tokens, 0.10 times as long with 0.01 times the attention work. The released code runs out of memory at 10,617 tokens on a 141 GB H200." width="100%">
-</picture>
+## Part 1. Make the model read the series
 
-Llama-3.2-1B never sees the raw signal: it reads one sequence of tokens. For every channel the
-prompt has a short text line, and the encoder turns every *p* consecutive samples of that channel
-into one series token (*p* is the patch size).
-
-- **One engine window** (33 channels × 600 samples, *p* = 4): 33 × 150 = 4,950 series tokens plus
-  716 text and answer tokens, 5,666 in all.
-- **A 10-cycle history** (*p* = 4): about 50,200 tokens, 8.9 times as long.
-- **A computed question** (one window, *p* = 60, each line only "Channel k:"): about 570 tokens.
-
-Attention compares every token with every earlier one, so its work grows with the square of the
-length: a 10-cycle history needs about 79 times the attention work of one window. The released
-code already runs out of memory at 10,617 tokens on a 141 GB H200; the HPML track is about making
-such long inputs fit and run faster. The accuracy runs use *p* = 60, where a question costs about
-1% of one window's attention work.
-
-## HPML track: cheaper fine-tuning
-
-### A. Training memory (VRAM reduction)
+### What was wrong
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/memory_dark.png">
-  <img src="assets/diagrams/memory_light.png" alt="What each memory change removes on one engine window: SDPA attention computes the attention tile by tile and stops storing the probabilities of every head and layer (125.7 to 26.4 GiB); computing logits only at the answer positions removes 5,666 by 128,256 logits (26.4 to 17.0 GiB); gradient checkpointing keeps only each layer's input (17.0 to 4.8 GiB, 180 to 243 ms per step)." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/ibm_dark.png">
+  <img src="assets/diagrams/ibm_light.png" alt="Left, the released recipe: the z-score sends each channel's mean and standard deviation into the text, the encoder with position embedding std 1 gives the same tokens for every window after training, and Llama-3.2-1B answers from the text. Right, our runs: values as stored, an encoder with position embedding std 0.02, and two changes added to every series token after the projector: fix 1, the patch mean and std through a linear layer that starts at zero; fix 2, also the mean and std of the patch's residual against a model of the flight condition." width="100%">
 </picture>
 
-We first reproduced OpenTSLM's memory table (Table 11): 29.6 and 99.2 GiB against the paper's 29.5
-and 93.3 for one and two series of 10,000 points. Then we added one change at a time on one engine
-window (5,666 tokens, batch 1, one H200):
+- **The answers came from the statistics text.** OpenTSLM z-scores each channel and writes its mean
+  and standard deviation into the prompt. Replacing only the series with another record's left
+  99.2% of the perception answers unchanged; replacing the series and its text cost 22 points. A
+  classifier on the 66 numbers in the prompt gets 84–97% on six of the seven perception question
+  types.
+- **The encoder collapsed.** After fine-tuning, the encoder and projector emitted the same vector
+  for every input (token change 0.0003). The position embedding starts at standard deviation 1.0
+  against patch content of about 0.57, so 77% of the variance at the encoder's input is position.
+  Started at 0.02 instead, the encoder stays alive (token change 0.79 after a full run).
+- **The benchmark could not show reading.** 66.7% of the released test pairs also appear in
+  training, and the perception and reasoning labels can be predicted from where in a recording a
+  window lies. None of eleven models, OpenTSLM-Flamingo among them, read the series for
+  EngineMT-QA perception.
+
+### An evaluation that only the series can pass
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/data_dark.png">
+  <img src="assets/diagrams/data_light.png" alt="From the released split (101,565 train and 42,477 test pairs, 66.7% of the test pairs also in training, 3,223 windows on both sides) to the clean split v1 (115,221 and 28,821 pairs, 0 shared windows), then computed questions (level, highest, change; 27,796 train and 3,362 test, test engines unseen, chance 0.279), and the checks: a question-only model at chance, masking the asked channel, and shifting a channel." width="100%">
+</picture>
+
+- **Clean split.** Windows linked by 10-cycle histories stay on one side, so no window is shared
+  ([`data/splits/clean_v1.json`](data/splits/clean_v1.json)).
+- **Computed questions.** Three question types whose answers are computed from one window, with
+  test windows from engines not seen in training (official bank `computed_v3`: 27,796 training
+  and 3,362 test questions, chance 27.9%). A question-only model stays at chance (0.281).
+- **Rules before the runs.** Each GPU run is judged by pass/fail rules committed in
+  [`configs/eval/computed_rules.yaml`](configs/eval/computed_rules.yaml) before it ran, with paired
+  95% intervals.
+
+| Metric | What it measures |
+|---|---|
+| **Own** | accuracy on the original questions |
+| **Far** | among questions whose correct answer changes when the asked channel is moved two or three ranges away (further than anything in training): the share of answers that follow |
+| **Swap** | the same when the series is replaced by another window's |
+| **Near, Scale, Lower** | the same for a move to the neighbouring range, a rescaling, and lowering the highest channel |
+| **Asked-channel mask cost** | accuracy lost when only the asked channel's series tokens are hidden; 0.10 or more means the model reads that channel |
+
+### The repair, and what it does
+
+Without the statistics text nothing tells the model how large a signal is: the bias-free patch
+embedding and the LayerNorm keep a patch's shape and drop its scale. The **level bypass** adds each
+patch's mean and standard deviation, standardized on training data, through one linear layer that
+starts at zero ([`models/bypass.py`](src/efficient_tslm/models/bypass.py)). The chart compares the
+same model trained with and without it for 8 epochs; the two runs of a pair share seed, data and
+steps.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-09_long_runs/figures/fix1_bypass_dark.png">
+  <img src="results/2026-12-09_long_runs/figures/fix1_bypass_light.png" alt="Three panels comparing the same model trained for 8 epochs with and without the level bypass, seeds 0 and 1. Accuracy: 0.694 to 0.980 and 0.719 to 0.955 (chance 0.279). Share of answers that follow a shift never seen in training: 0.211 to 0.968 and 0.230 to 0.738 (pass line 0.45). Accuracy lost when only the asked channel is masked: 0.106 to 0.364 and 0.099 to 0.373 (0.10 or more means the model reads it)." width="100%">
+</picture>
+
+With the bypass (seed 0, H200):
+
+- accuracy rises from 0.694 to **0.980**;
+- when the asked channel is moved further than anything in training, the answer follows it
+  **0.968** of the time instead of 0.211;
+- masking only the asked channel costs **0.364** instead of 0.106: the model answers from the
+  channel it is asked about.
+
+By the rules only seed 0 counts: seed 1's run without the bypass neither reads the asked channel
+nor has converged. A repeat on a Hygon server (8 epochs, official test) gives 97.26% Own, 93.01%
+Far and 97.09% Swap ([results](results/2026-12-17_hygon_followup/README.md)). Details:
+[record §6–§8](docs/README.md#6-ibm-does-the-model-read-the-series).
+
+<details>
+<summary><b>What did not work, or stayed unclear</b></summary>
+
+- **Operating-condition residual (fix 2).** Each token also gets the mean and std of its patch's
+  residual against a model of altitude, Mach number, throttle and inlet temperature. 0.931 at 4
+  epochs and better at following far shifts, but no more reliance on the asked channel: "unclear"
+  by the rules ([record §9](docs/README.md#9-ibm-operating-condition-residual-fix-2-and-other-attempts)).
+- **4 epochs were too short.** At 4 epochs the arms of a pair swapped places between seeds; the
+  comparisons above use 8 ([results](results/2026-12-09_replicate_mix/README.md)).
+- **A rotation variant** of the bypass was not trained after its pre-check
+  ([results](results/2026-12-09_rotation_precheck/README.md)), and **DeepStack** stayed code only.
+- **Prompt-only fixes** (dropping or mismatching the statistics text in training) did not make the
+  released model read the series ([record §6](docs/README.md#6-ibm-does-the-model-read-the-series)).
+
+</details>
+
+---
+
+## Part 2. Fine-tune on a 24 GB GPU
+
+OpenTSLM reports 93.3 GB of peak memory for SoftPrompt with a 1B Llama on two series of 10,000
+points [1]; the released code with LoRA needs **125.7 GiB** for one engine window, and an RTX
+3090 has 24 GB. Profiling shows three main costs: attention matrices that grow with the square of
+the input length, logits for the whole 128,256-token vocabulary, and the stored activations of 16
+layers. We remove them one at a time with standard techniques, then add three smaller changes.
+
+| # | Optimization | What it removes | One window, H200 |
+|---|---|---|---:|
+| | released code | | 125.7 GiB · 654 ms |
+| 1 | SDPA attention [5] | the stored attention probabilities of every head and layer | 26.4 GiB · 196 ms |
+| 2 | Answer-only logits [7] | the 128,256-way logits at every position: only answer positions are computed | 17.0 GiB · 180 ms |
+| 3 | Gradient checkpointing [6] | the stored activations of the 16 layers, recomputed in the backward pass | 4.8 GiB · 243 ms |
+| 4 | bf16 LoRA compute | PEFT's fp32 copy of every LoRA input | |
+| 5 | Encoder checkpointing | the encoder's stored activations | |
+| 6 | Tiled MLP [9, 10] | the MLP's large intermediate, computed in chunks | 4.0 GiB · 203 ms, rows 4–6 together |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="results/2026-11-08_h200/figures/memory_window_dark.png">
   <img src="results/2026-11-08_h200/figures/memory_window_light.png" alt="Peak GPU memory of one training step on one engine window of 5,666 tokens: released code 125.7 GiB; plus SDPA 26.4; plus answer-only loss 17.0; plus gradient checkpointing 4.8; plus bf16 LoRA, encoder checkpointing and tiled MLP 4.0 GiB." width="100%">
 </picture>
 
-- **Long inputs.** The released code runs out of memory at 10,617 tokens on a 141 GB H200. With the
-  three main changes a 10-cycle history of 50,217 tokens needs 22.4 GiB; with every switch and the
-  `expandable_segments` allocator setting, 10.3 GiB.
-- **Same maths.** Unit tests check that SDPA, answer-only logits and the checkpointing switches
-  give the released loss and gradients. On the GPU, at the same weights and a 10,617-token input,
-  encoder checkpointing and the tiled MLP change the gradients by at most 0.22% and bf16 LoRA
-  compute by 1.13%, inside rules written before the run. Two one-epoch runs that differ only in
-  three memory switches give **98.1% identical answers** on 2,300 test questions; at batch 8 they
-  need 7.2 instead of 35.8 GiB, so the default training config fits a 24 GB GPU.
-- **Time.** Checkpointing costs time: 180 → 243 ms per step on one window. In a profile of the
-  60-samples-per-token training run the GPU is busy 71% of the time, and bf16 LoRA compute raises
-  throughput from 26.5 to 33.8 samples/s.
-- **Limits.** Measured on an H200; the repeat on the L4 of the proposal is open (issue #7). Batch 1;
-  one seed for the one-epoch runs.
+One engine window at 4 samples per token is 5,666 tokens; batch 1, one H200. Unit tests and a
+same-weights check on the GPU confirm that the switches keep the loss and the gradients within
+tolerances set before the runs ([record §3.5](docs/README.md#35-checks-the-switches-keep-the-maths)).
 
-Details: [record §3](docs/README.md#3-hpml-a-training-memory-vram-reduction).
+### On a 24 GB RTX 3090
 
-### B. Channel block-sparse attention
+The ladder trains the repaired model on computed questions (~570 tokens at 60 samples per token)
+and adds one optimization per rung.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/sparse_mask_dark.png">
-  <img src="assets/diagrams/sparse_mask_light.png" alt="The channel mask on a small input with a header, four channels, a question and an answer: channel tokens see the header and their own channel, the header, the question and the answer see every earlier token; blocks are kept and full, kept and masked inside, or skipped. On real inputs with 33 channels and 128-token blocks 21.7, 8.6, 5.9 and 5.2 percent of the blocks are kept at 5,646, 15,546, 30,396 and 50,196 tokens, and the kernel is 0.49, 0.89, 1.68 and 2.39 times as fast as SDPA." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-15_cookbook_ladder/figures/ladder_3090_dark.png">
+  <img src="results/2026-12-15_cookbook_ladder/figures/ladder_3090_light.png" alt="Peak reserved memory at batch 8 on one RTX 3090, adding one optimization per row: r0 out of memory; r1 SDPA 22.69 GiB, 9.46 samples per second; r2 answer-only logits 14.76 GiB, 7.14; r3 gradient checkpointing 4.29 GiB, 8.03; r4 bf16 LoRA 3.75 GiB, 9.46; r5 encoder checkpointing 3.67 GiB, 9.44; r6 tiled MLP 3.38 GiB, 7.26." width="100%">
 </picture>
 
-With 33 channels most query-key pairs connect two different channels. The mask keeps what a channel
-needs, its own tokens and the header, and lets the header, the question and the answer see
-everything. It runs as a FlexAttention `BlockMask` whose block tables are computed from the token
-layout ([`src/efficient_tslm/models/sparse.py`](src/efficient_tslm/models/sparse.py)), so blocks
-without a kept pair are never loaded and the full mask is never built.
+- **r0 does not fit batch 8**; SDPA is the first rung that does, and gradient checkpointing takes
+  it from 14.76 to 4.29 GiB. At microbatch 4, r0 needs 16.33 GiB.
+- **Speed moves less, and not in one direction**: 7.1 to 9.5 samples/s across r1–r6 in these
+  20-step measurements. The tiled MLP is the clearest cost: in a matched 300-step comparison at
+  batch 8, r6 runs at 7.57 samples/s in 3.66 GiB, and without tiling at 10.08 samples/s (+33.2%) in
+  3.92 GiB.
+- Rungs r7–r9 (Liger kernels [8], a fused loss, the `expandable_segments` allocator setting) were
+  measured on an RTX A4000 and are in the [ladder results](results/2026-12-15_cookbook_ladder/README.md);
+  the final model uses r6.
+
+<details>
+<summary><b>Remove one optimization at a time from r6 (RTX 3090)</b></summary>
+
+300 steps, microbatch 1 with gradient accumulation 8, seed 0, same sample order
+([results](results/2026-12-14_rtx3090/README.md)).
+
+| Configuration | Peak reserved GiB | Samples/s |
+|---|---:|---:|
+| r6 | 3.00 | 2.38 |
+| without SDPA | 3.20 | 2.22 |
+| without answer-only logits | 5.25 | 2.42 |
+| without gradient checkpointing | 3.26 | 2.92 (shared GPU) |
+| without bf16 LoRA compute | 3.02 | 2.38 |
+| without encoder checkpointing | 3.00 | 2.54 |
+| without tiled MLP | 3.04 | 4.60 |
+
+</details>
+
+### Long inputs: a whole 10-cycle history
+
+Reasoning and decision questions can come with a whole 10-cycle engine history: 50,217 tokens at
+4 samples per token, about 79 times the attention work of one window. The released code already
+runs out of memory at 10,617 tokens on a 141 GB H200.
+
+| Setting, 50,217 tokens, one H200 | Peak reserved | Step |
+|---|---:|---:|
+| released code, + SDPA | out of memory | |
+| + answer-only logits | 129.1 GiB | 3.2 s |
+| + gradient checkpointing | 22.4 GiB | 4.2 s |
+| + bf16 LoRA, encoder checkpointing, tiled MLP | 10.4 GiB | 3.8 s |
+| same, with `expandable_segments` | **10.3 GiB** | 3.8 s |
+
+<details>
+<summary><b>Channel block-sparse attention: tested, not adopted</b></summary>
+
+With 33 channels most query-key pairs connect two different channels. A FlexAttention [11]
+`BlockMask` lets each channel attend only to itself and the header, while the header, the question
+and the answer see everything; blocks without a kept pair are never loaded
+([`models/sparse.py`](src/efficient_tslm/models/sparse.py)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-09_h200_sparse/figures/sparse_speedup_dark.png">
@@ -208,232 +284,263 @@ without a kept pair are never loaded and the full mask is never built.
 | 30,396 | 5.9% | 1.68× | 1.19× | 0.80× | 0.86× |
 | 50,196 | 5.2% | **2.39×** | **1.52×** | 1.20× | 1.07× |
 
-Kernel: forward and backward of one attention layer against PyTorch SDPA. Step: one training step
-with the mask against the same step with dense attention. Peak memory is the same with and without
-the mask.
+- **Speed.** Faster only on long inputs, and below the 5× kernel and 1.8× step set in advance for
+  50k tokens. On the short computed questions, training with the mask on a Hygon server ran at
+  13.22 instead of 13.82 samples/s; at inference it was slower at every length measured.
+- **Accuracy.** After one epoch (seed 0) Own fell from 48.27% to 44.53%, a loss of 3.74 points
+  with a 95% interval of 1.58 to 5.90: unclear under the 3-point rule. The mask is not used in the
+  final model ([record §4](docs/README.md#4-hpml-b-channel-block-sparse-attention),
+  [Hygon results](results/2026-12-17_hygon_followup/README.md)).
 
-- **What limits the gain.** FlexAttention with a plain causal mask is itself 1.5× slower than SDPA's
-  flash kernel at 50k tokens. Only 2.3% of the 5.2% kept blocks are full; the rest straddle a
-  channel boundary and are masked element by element. Attention is 67% of a dense step at 50k, so
-  even free attention would give at most 3.06×.
-- **Verdict.** The rules set before the GPU runs asked for 5× on the kernel and 1.8× on the step
-  at 50k tokens, and fine-tuning with the mask needed at least 3× on the kernel. Neither GPU
-  reached these, so no model was fine-tuned with the mask and its accuracy is not measured.
+</details>
 
-Details: [record §4](docs/README.md#4-hpml-b-channel-block-sparse-attention).
+---
 
-### Other measurements
+## Part 3. Test for harm, and train the final model
 
-- **Quantization (simulated, accuracy only).** On a model that reads the series, 8-bit weights and
-  4-bit series tokens lose nothing measurable and 2-bit series tokens lose 14.3 points. One 4-bit
-  scale shared by the text and the series tokens breaks the model (85.4 points lost); separate
-  scales lose 2.1. Time-series tokens need their own scale at 4 bits.
-- **Wavelet denoising** before the patches had no measurable effect at 60 samples per token, on
-  models that did not use the series tokens.
-- **Serving.** The merged model, served with SGLang from input embeddings, chose the same option
-  as PyTorch on 99.2% of the closed questions among 700 test questions.
+### One-epoch tests cannot tell
 
-Details: [record §5](docs/README.md#5-other-hpml-measurements-you-can-use).
-
-## IBM track: does the model read the series?
+Every optimization was added alone to r0 and trained for one epoch, on a Hygon server with 6 to 13
+seeds per arm. The margin, fixed before the runs: a change may cost at most 3 points of Own.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/ibm_dark.png">
-  <img src="assets/diagrams/ibm_light.png" alt="Left, the released recipe: the z-score sends each channel's mean and standard deviation into the text, the encoder with position embedding std 1 gives the same tokens for every window after training, and Llama-3.2-1B answers from the text. Right, our runs: values as stored, an encoder with position embedding std 0.02, and two changes added to every series token after the projector: fix 1, the patch mean and std through a linear layer that starts at zero; fix 2, also the mean and std of the patch's residual against a model of the flight condition." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-17_accuracy_intervals/figures/harm_intervals_dark.png">
+  <img src="results/2026-12-17_accuracy_intervals/figures/harm_intervals_light.png" alt="Change in one-epoch Own accuracy against r0 with 95% intervals. Added alone on Hygon, paired over seeds: SDPA +2.3 [-0.5, +5.0], 11 seeds; answer-only logits +1.2 [-1.7, +4.1], 11 seeds; gradient checkpointing 0, same answers, 9 seeds; bf16 LoRA compute +1.3 [-1.3, +3.9], 11 seeds; encoder checkpointing 0, same answers, 11 seeds; tiled MLP -2.0 [-8.7, +4.6], 6 seeds, crossing the -3 margin. Seed 0, paired over 2,084 questions: all six together (r6) -4.2 [-6.3, -2.1] and the channel mask -3.7 [-5.9, -1.6], both crossing the margin." width="100%">
 </picture>
 
-### What we found
+- **SDPA, answer-only logits and bf16 LoRA compute** exclude a loss of more than 3 points over 11
+  seeds. **Both checkpointing switches** give the same answers as r0 with every seed.
+- **The tiled MLP** cannot be told apart from a 3-point loss over 6 seeds.
+- **All six together (r6)** scored 4.2 points below r0 after one epoch with seed 0 (43.09% against
+  47.31%, trained on an RTX 3090). One seed decides little here: over 11 seeds on Hygon, r0 alone
+  scored between 38.4% and 48.6%.
 
-- **The answers come from the statistics text.** Replacing only the series with another record's
-  leaves 99.2% of the perception answers unchanged; replacing the series and its text costs 22
-  points. A classifier on the 66 numbers the prompt states gets 84-97% on six of the seven
-  perception question types.
-- **The encoder collapses.** After fine-tuning, the encoder and projector emit the same vector for
-  every input (token change 0.0003). The position embedding is drawn with standard deviation 1.0
-  against patch content of about 0.57, so 77% of the variance at the encoder's input is position.
-  Started at 0.02 instead, the encoder stays alive (token change 0.79 after a full run).
-- **The benchmark cannot show reading.** 66.7% of the released test pairs also appear in the
-  training set, and the perception and reasoning labels can be predicted from where in a recording
-  a window lies. Eleven models, OpenTSLM-Flamingo among them, did not read the series for
-  EngineMT-QA perception.
+<details>
+<summary><b>The numbers, with memory and speed (Hygon, batch 8)</b></summary>
 
-Details: [record §6](docs/README.md#6-ibm-does-the-model-read-the-series).
+| Added alone to r0 | Peak reserved GiB | Samples/s | Change in Own, points [95% interval] | Seeds |
+|---|---:|---:|---|---:|
+| none (r0) | 30.09 | 13.66 | | 11 |
+| SDPA attention | 28.46 | 13.42 | +2.28 [−0.46, +5.03] | 11 |
+| Answer-only logits | 22.92 | 15.25 | +1.22 [−1.65, +4.10] | 11 |
+| Gradient checkpointing | 12.22 | 10.64 | 0, same answers | 9 |
+| bf16 LoRA compute | 26.25 | 15.97 | +1.32 [−1.31, +3.94] | 11 |
+| Encoder checkpointing | 29.96 | 13.62 | 0, same answers | 11 |
+| Tiled MLP | 23.82 | 7.09 | −2.02 [−8.66, +4.62] | 6 |
 
-### Data and evaluation fixes
+Intervals over seeds are paired t intervals, chosen after the results were known; the chart's two
+one-seed rows use a paired bootstrap over questions. Sources:
+[Hygon runs](results/2026-12-16_hygon_six_hour/README.md),
+[intervals](results/2026-12-17_accuracy_intervals/README.md).
+
+</details>
+
+### The final model: r6, trained for 15 epochs
+
+r6 with the level bypass was trained on one 24 GB NVIDIA A10G (Modal) with batch 8 and seed 0, for
+15 epochs (40,335 steps) on 21,515 questions, holding out 2,084 questions from separate engines for
+validation. Epoch 14 had the lowest validation loss and is the final model.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/diagrams/data_dark.png">
-  <img src="assets/diagrams/data_light.png" alt="From the released split (101,565 train and 42,477 test pairs, 66.7% of the test pairs also in training, 3,223 windows on both sides) to the clean split v1 (115,221 and 28,821 pairs, 0 shared windows), then computed questions (level, highest, change; 27,796 train and 3,362 test, test engines unseen, chance 0.279), and the checks: a question-only model at chance, masking the asked channel, and shifting a channel." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-17_modal_r6_acceptance/final-epoch-14/figures/r6_final_dark.png">
+  <img src="results/2026-12-17_modal_r6_acceptance/final-epoch-14/figures/r6_final_light.png" alt="Left: validation accuracy of r6 after each of 15 epochs: Own rises from 37.7% after one epoch to about 98%, Swap follows it, Far rises from 13% to about 95%; epoch 14 has the lowest validation loss. Right: at epoch 14 on 256 validation questions, accuracy is 98.8% with nothing hidden, 58.6% with the asked channel's series hidden and 28.5% with all series tokens hidden, against a chance level of 28.0%." width="100%">
 </picture>
 
-- **Clean split v1.** Windows linked by 10-cycle histories stay on one side, so no window is
-  shared. Filtering only the released test set would have left no reasoning or decision
-  questions; the clean split keeps all four stages.
-- **Computed questions.** Three question types whose answers are computed from one window, with
-  test windows from engines not seen in training. Part of the training questions have one channel
-  shifted, so that a level cannot be guessed from the other channels. A question-only model stays
-  at chance (0.281 against 0.279).
-- **Rules before the runs.** Every computed-question GPU run is judged by pass/fail rules committed
-  in [`configs/eval/computed_rules.yaml`](configs/eval/computed_rules.yaml) before it ran, with
-  paired 95% bootstrap intervals; each change to a rule records when it was made and what was known,
-  and the one departure from them is listed in the record.
+| Official test, 3,362 questions | Own | Far | Swap | Near | Scale | Lower |
+|---|---:|---:|---:|---:|---:|---:|
+| r6, epoch 14 | **98.25%** | 94.93% | 98.11% | 99.75% | 98.49% | 89.11% |
+| same, LoRA merged for serving | 98.19% | 94.84% | 98.16% | 99.75% | 98.49% | 89.41% |
 
-Details: [record §7](docs/README.md#7-ibm-dataset-and-evaluation-fixes).
+- **It reads the series.** Hiding all series tokens drops accuracy to chance (28.52% against
+  28.03%); hiding only the asked channel costs 40.24 points. Hiding as many text tokens as the asked channel
+  has series tokens costs 1.6 points. The attention-share check does not pass: series tokens get 6.09% of the attention,
+  against 17.66% in the untrained model.
+- **Accuracy is in the range of the earlier fix 1 runs**, which used SDPA, answer-only logits and
+  bf16 LoRA but no checkpointing or tiling: 0.980 after 8 epochs on an H200, 97.26% on Hygon.
+- **One run, stopped at its 15-epoch limit.** Over epochs 13–15, validation Own varied by 0.3
+  points, Far by 1.2, Swap by 0.9 and the validation loss by 0.009; the run's stability rule (loss
+  0.02, Own 1 point, Far and Swap 2 points) first held at epoch 15. The training loss was still
+  falling: by the training-loss rule of the 8-epoch runs (L5 − L10 ≤ 0.02) the run had not
+  converged (0.09).
 
-### Level bypass and condition residual
+### Serving
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="results/2026-12-09_long_runs/figures/fix1_bypass_dark.png">
-  <img src="results/2026-12-09_long_runs/figures/fix1_bypass_light.png" alt="Three panels comparing the same model trained for 8 epochs with and without the level bypass, seeds 0 and 1. Accuracy: 0.694 to 0.980 and 0.719 to 0.955 (chance 0.279). Share of answers that follow a shift never seen in training: 0.211 to 0.968 and 0.230 to 0.738 (pass line 0.45). Accuracy lost when only the asked channel is masked: 0.106 to 0.364 and 0.099 to 0.373 (0.10 or more means the model reads it)." width="100%">
-</picture>
+SDPA with the LoRA weights merged into Llama is the delivered configuration. Same weights, after
+three warm-up batches, at most 4 generated tokens
+([results](results/2026-12-17_modal_r6_acceptance/final-epoch-14/README.md)):
 
-- **Fix 1, level bypass.** Without the statistics text, nothing told the model how large a signal
-  is: the bias-free patch embedding and the LayerNorm keep a patch's shape and drop its scale. The
-  bypass adds each patch's mean and standard deviation, standardised on training data, through one
-  linear layer that starts at zero. The chart compares the same model trained with and without
-  it, for 8 epochs; the two runs of a pair share their seed, data and steps. With the bypass:
-  - accuracy rises from 0.694 to **0.980** (seed 0) and from 0.719 to 0.955 (seed 1);
-  - when the asked channel is moved further than anything in training, the answer follows it
-    0.968 of the time instead of 0.211 (seed 0);
-  - masking only the asked channel costs 0.364 instead of 0.106: the model answers from the
-    channel it is asked about.
+| A10G, epoch 14 | Batch | p50 latency | Requests/s | Peak reserved |
+|---|---:|---:|---:|---:|
+| SDPA, LoRA separate | 1 | 73.54 ms | 13.63 | 2.49 GiB |
+| SDPA, LoRA merged | 1 | **53.97 ms** (−26.6%) | **18.73** | 2.40 GiB |
+| SDPA, LoRA separate | 8 | 357.72 ms | 22.35 | 3.05 GiB |
+| SDPA, LoRA merged | 8 | **294.54 ms** | **27.12** | 2.92 GiB |
 
-  By the rules only seed 0 counts ("works"): seed 1 is left out because its released run neither
-  reads the asked channel nor has converged, so the replication verdict is "too few seeds". No run
-  passed the convergence check. The 4-epoch runs are in the record.
-- **Fix 2, condition residual.** A small model predicts every channel from altitude, Mach number,
-  throttle and inlet temperature, and each token also gets the mean and standard deviation of its
-  patch's residual. 0.931 at 4 epochs and better at following far shifts, but the model does not
-  rely more on the asked channel: "unclear".
-- **Open.** These runs used short prompts of about 570 tokens. More seeds, longer training, and a
-  reading model fine-tuned on whole 10-cycle histories, where the HPML changes matter, are next.
+On the Hygon server (batch 1, a one-epoch r0 checkpoint) eager attention takes 113.6 ms, SDPA 96.5,
+eager with merged LoRA 75.8 and SDPA with merged LoRA **58.7 ms** (−48.3%), with Own within the
+3-point margin.
 
-Details: [record §8](docs/README.md#8-ibm-level-bypass-fix-1) and
-[§9](docs/README.md#9-ibm-operating-condition-residual-fix-2-and-other-attempts).
+<details>
+<summary><b>Earlier models: quantization and SGLang serving</b></summary>
 
-## Getting started
+These were measured on earlier models, not on the final r6 model.
+
+- **Quantization (simulated, accuracy only)**, on the 4-epoch fix 1 model (accuracy 0.877): 8-bit
+  weights and 4-bit series tokens lose nothing measurable; one 4-bit scale shared by the text and
+  the series tokens breaks the model, while separate scales lose 2.1 points
+  ([results](results/2026-12-09_quantization/README.md)).
+- **Serving with SGLang [12]**, on a November EngineMT-QA model: merged and served from input
+  embeddings, it chose the same option as PyTorch on 99.2% of the closed questions among 700 test
+  questions ([record §5](docs/README.md#5-other-hpml-measurements-you-can-use)).
+
+</details>
+
+---
+
+## Limitations
+
+- **Short inputs in training.** Every accuracy run uses ~570-token computed questions. The
+  long-input memory results and the channel mask's training speed-ups come from an H200 and an
+  A100, and no model was fine-tuned on whole 10-cycle histories.
+- **Seed variance.** One-epoch accuracy varies between seeds by more than the 3-point margin, so
+  the one-epoch comparisons are inconclusive for r6, the tiled MLP and the channel mask.
+- **One final run.** r6 was trained once (seed 0), up to a fixed 15 epochs, and its training loss
+  had not levelled off (above).
+- **Inference** was timed on an A100, an A10G and a Hygon server; the final model's timing on an
+  RTX 3090 is still open.
+
+## Experiment tracking
+
+Every run writes its metrics, logs, resolved config and an environment record (GPU, software
+versions, git commit) into its results folder; [`results/README.md`](results/README.md) indexes them
+by date. The training scripts log to these files only, with no W&B calls; two Weights & Biases
+projects (CoreWeave) present the runs with their curves and tables:
+
+- [bowenwang / efficient-tslm](https://forge.coreweave.com/wandb/bowenwang-the-university-of-edinburgh/efficient-tslm)
+- [dalanyooooooo / efficient-tslm-dashboard](https://forge.coreweave.com/wandb/dalanyooooooo-columbia-university/efficient-tslm-dashboard)
+
+The [project record](docs/README.md) explains every experiment up to December 9, with its numbers
+and folder.
+
+## Reproduce
+
+### Setup
 
 ```bash
 git clone https://github.com/bowenwan6/efficient-tslm.git && cd efficient-tslm
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[kernels,dev]"     # kernels = Liger-Kernel for the fused loss
+pip install -e ".[kernels,dev]"     # kernels = Liger-Kernel
 make test                           # CPU unit tests with a tiny random Llama, no downloads
 ```
 
-Python 3.10 or newer, PyTorch 2.9, Transformers 4.57, PEFT 0.18 or newer (see `pyproject.toml`).
-`pip install -e ".[flamingo]"` adds what OpenTSLM-Flamingo needs. Llama-3.2-1B is gated: accept the
-license on its [Hugging Face page](https://huggingface.co/meta-llama/Llama-3.2-1B), then
-`hf auth login`; the public copy `unsloth/Llama-3.2-1B` has the same weights. On a GPU machine,
-`make setup` installs everything and checks CUDA and model access.
+Python 3.10 or newer, PyTorch 2.9, Transformers 4.57, PEFT 0.18 or newer
+([`pyproject.toml`](pyproject.toml)). Llama-3.2-1B is gated: accept the license on its
+[Hugging Face page](https://huggingface.co/meta-llama/Llama-3.2-1B), then `hf auth login`
+(`unsloth/Llama-3.2-1B` has the same weights). On a GPU machine, `make setup` installs everything
+and checks CUDA and model access.
 
 ```bash
-make qa            # question files only (57 MB) -> data/raw/enginemt
-make data          # questions and signals (about 18.9 GB)
+make data          # EngineMT-QA questions and signals (about 18.9 GB) -> data/raw/enginemt
 make split         # rebuild data/splits/clean_v1.json and print its statistics
-```
-
-## Reproducing the results
-
-**Training our fixed model on a 24 GB GPU.** [`docs/cookbook/README.md`](docs/cookbook/README.md)
-walks through installing, the data, adding the memory optimizations to the fix 1 model one at a
-time (rung configs in `configs/train/cookbook/`), and a final 10-epoch run with its evaluation.
-
-Each command writes its outputs, its resolved config, the software versions, the GPU and (in a git
-checkout) the git commit into one folder. The results folder of each experiment has the exact commands it ran.
-
-**Training memory (HPML A).** A run fixes one model setting and measures every input size from
-small to large (random EngineMT-shaped inputs, batch 1; warm-up and measured steps are set in each
-config); it stops at its first out-of-memory input.
-
-```bash
-make memory-paper  # OpenTSLM Table 11: 1, 2, 3 series of 10,000 points
-make memory-t1     # released -> +SDPA -> +answer-only logits -> +checkpointing, ~1k to 50k tokens
-python scripts/memory_sweep.py --config configs/memory/t1_long.yaml          # bf16 LoRA, encoder ckpt, tiled MLP, Liger
-python scripts/check_grads.py --config configs/memory/t1_parity.yaml --length 1200   # same weights: loss and gradients
-python scripts/profile_step.py --config configs/memory/t1_sweep.yaml --run released --length 360
-```
-
-**Channel block-sparse attention (HPML B).** Correctness, kernel and step timing, and the pass/fail
-gate run from one folder: follow [`scripts/sparse_runs/README.md`](scripts/sparse_runs/README.md).
-`python scripts/sparse_layout.py` prints the token layout and the kept blocks from the tokenizer
-alone.
-
-**Training and evaluation on EngineMT-QA.**
-
-```bash
-python scripts/train.py --config configs/train/sp_lora_p60.yaml --set train.max_minutes=45
-python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml --checkpoint runs/<run>/checkpoint.pt --per-stage 300
-python scripts/evaluate.py --config configs/train/sp_lora_p60.yaml --checkpoint runs/<run>/checkpoint.pt \
-    --signal-from other_series --out runs/<run>/signal_other_series          # series swap
-python scripts/analysis/signal_report.py --run runs/<run> --control question_only=runs/<question-only run>
-python scripts/analysis/encoder_probe.py --config configs/train/sp_lora_p60.yaml \
-    --checkpoint runs/<run>/checkpoint.pt --trust-checkpoint --remote --linear-probe
-python scripts/analysis/attention_flow.py --config configs/train/sp_lora_p60_notext.yaml \
-    --checkpoint runs/<run>/checkpoint.pt --out runs/<run>/flow
-```
-
-Training configs use `layout: packed` (each answer right after its own prompt) and
-`schedule: epoch` (the learning-rate schedule spans the epoch even when a run stops early).
-`train_log.csv` has a `token_change` column (near 0: the encoder ignores its input) and an
-`order_hash` column (equal hashes: the same samples in the same order).
-
-**Computed questions, level bypass and condition residual (IBM).**
-
-```bash
 python scripts/make_computed_questions.py --out data/computed/computed_v3.json \
     --train-per-window 3 3 3 --shift-share 0.5 --split-by engine_blocks
-python scripts/train.py --config configs/train/sp_computed_qa.yaml            # encoder as released
-python scripts/train.py --config configs/train/sp_computed_qa_bypass.yaml     # + level bypass (fix 1)
-python scripts/train.py --config configs/train/sp_computed_qa_residual.yaml   # + condition residual (fix 2)
-python scripts/train.py --config configs/train/sp_computed_qa.yaml --set data.use_signal=false   # question-only control
-python scripts/evaluate_computed.py --config configs/train/sp_computed_qa_bypass.yaml \
-    --checkpoint runs/<run>/checkpoint.pt --question-only runs/<control>/computed_eval/metrics.json --attention
-python scripts/analysis/standin_computed.py compare --out runs/<A> --against runs/<B> --section gpu_comparison
 ```
 
-The pass/fail rules of these runs are in `configs/eval/computed_rules.yaml`, committed before the
-runs they judge.
+Each command writes its outputs, its resolved config, the software versions, the GPU and the git
+commit into one run folder.
 
-**Figures and diagrams.** `python scripts/readme_figures.py` redraws the charts from the result
-files (`--only memory_window,sparse_speedup,fix1_bypass` for some), and
-`python scripts/readme_diagrams.py` (or `make diagrams`) redraws the diagrams; both write a light
-and a dark version.
+### Part 1: the repair
+
+```bash
+python scripts/train.py --config configs/train/sp_computed_qa.yaml --set train.epochs=8          # encoder as released
+python scripts/train.py --config configs/train/sp_computed_qa_bypass.yaml --set train.epochs=8   # + level bypass
+python scripts/train.py --config configs/train/sp_computed_qa.yaml --set data.use_signal=false   # question-only control
+python scripts/evaluate_computed.py --config configs/train/sp_computed_qa.yaml --set data.use_signal=false \
+    --checkpoint runs/<control>/checkpoint.pt                                                    # -> runs/<control>/computed_eval
+python scripts/evaluate_computed.py --config configs/train/sp_computed_qa_bypass.yaml \
+    --checkpoint runs/<run>/checkpoint.pt --question-only runs/<control>/computed_eval/metrics.json --attention
+python scripts/analysis/loss_tenths.py runs/<run>                                                # convergence rule
+```
+
+The diagnosis of the released recipe (series swap, encoder probe, attention flow) is in
+[record §6](docs/README.md#6-ibm-does-the-model-read-the-series) with its commands.
+
+### Part 2: memory and speed
+
+```bash
+make memory-t1     # released -> +SDPA -> +answer-only logits -> +checkpointing, ~1k to 50k tokens
+python scripts/memory_sweep.py --config configs/memory/t1_long.yaml                  # the other switches, 10-cycle input
+python scripts/check_grads.py --config configs/memory/t1_parity.yaml --length 1200   # same weights: loss and gradients
+python scripts/train.py --config configs/train/cookbook/r6_tiled_mlp.yaml            # one rung of the ladder
+```
+
+- [`docs/cookbook/`](docs/cookbook/README.md): train the repaired model on a 24 GB GPU, one
+  optimization at a time, with the rung configs in [`configs/train/cookbook/`](configs/train/cookbook);
+  [`forward_ablation.md`](docs/cookbook/forward_ablation.md) runs the ladder and the forward
+  ablation on two GPUs.
+- [`hygon-overnight/`](hygon-overnight/README.md): the one-component training and inference runs.
+- [`scripts/sparse_runs/`](scripts/sparse_runs/README.md): the channel-mask timing and its gate.
+
+### Part 3: harm tests and the final model
+
+```bash
+python scripts/analysis/accuracy_intervals.py --out results/2026-12-17_accuracy_intervals   # CPU, from committed results
+modal run --detach scripts/modal_r6/app.py --action train --name r6-a10-seed0-v3 \
+    --schedule-epochs 15 --target-epochs 15 --budget-minutes 360 --stop-stable-after 10
+modal run scripts/modal_r6/app.py --action test --name r6-a10-seed0-v3 --epoch 14
+```
+
+The r6 run's inputs, staging and evaluation of the released checkpoint are described in
+[`scripts/modal_r6/`](scripts/modal_r6/README.md).
+
+### Figures
+
+`python scripts/readme_figures.py` redraws the charts from the result files and
+`python scripts/readme_diagrams.py` (or `make diagrams`) the diagrams, each in a light and a dark
+version (`--only <name>` for some).
 
 ## Repository layout
 
 ```
 efficient-tslm/
-├── docs/                  # the full project record (README.md) and its PDF
-├── assets/
-│   ├── diagrams/          # the README diagrams, light and dark (scripts/readme_diagrams.py)
-│   └── badges/            # static README badges
-├── configs/
-│   ├── memory/            # OpenTSLM Table 11, memory ladder, long inputs, gradient checks
-│   ├── eval/              # computed_rules.yaml: pass/fail rules, each committed before its runs
-│   └── train/             # base.yaml + one file per run
-├── data/splits/           # the clean split (signals are downloaded, not committed)
-├── results/               # one folder per session, named by date; index in results/README.md
-├── scripts/               # entry points: data, memory sweep, profiling, train, evaluate, figures, diagrams
-│   ├── analysis/          # signal use, encoder probe, attention flow, Flamingo read-out, computed-question checks
-│   └── sparse_runs/       # GPU runs for the channel mask, with their rules (README inside)
 ├── src/efficient_tslm/
-│   ├── data/              # EngineMT-QA reader, clean split, computed questions, denoising, random inputs
-│   ├── models/            # EfficientSoftPrompt (released model plus switches), sparse mask, bypass, Flamingo
-│   ├── profiling/         # peak memory, step time, attention kernel benchmark, memory estimate
-│   ├── train/             # learning-rate schedule
-│   └── eval/              # metrics, paired comparisons, probes, attention checks, computed-question rules
+│   ├── models/            # EfficientSoftPrompt (released model plus every switch), level bypass, channel mask
+│   ├── data/              # EngineMT-QA reader, clean split, computed questions
+│   ├── eval/              # metrics, paired comparisons, computed-question rules, attention checks
+│   ├── profiling/         # peak memory, step time, traces, attention kernel benchmark
+│   └── train/             # learning-rate schedule
+├── configs/
+│   ├── train/             # base.yaml and one file per run; cookbook/ holds the rungs r0-r10
+│   ├── memory/            # memory sweeps and gradient checks
+│   └── eval/              # computed_rules.yaml: pass/fail rules, each committed before its runs
+├── scripts/               # train, evaluate, memory sweep, profiling, ladder runners, figures, diagrams
+│   ├── analysis/          # signal use, probes, attention flow, convergence, accuracy intervals
+│   ├── sparse_runs/       # GPU runs for the channel mask, with their gate
+│   └── modal_r6/          # the 15-epoch r6 run on a Modal A10G
+├── hygon-overnight/       # launcher for the Hygon runs
+├── results/               # one folder per session: raw outputs, records, figures (index: results/README.md)
+├── docs/
+│   ├── README.md          # project record, November 7 to December 9
+│   └── cookbook/          # the 24 GB GPU guide and the forward ablation
+├── assets/                # README diagrams and badges
+├── data/splits/           # the clean split (signals are downloaded, not committed)
 ├── tests/                 # CPU unit tests with a tiny random Llama (GPU-only tests skip on a CPU)
 └── third_party/           # OpenTSLM (SoftPrompt, Flamingo) and OpenFlamingo sources, unchanged, MIT
 ```
 
 ## Hardware and software
 
-The measurements in this repository were made on NVIDIA H200 (141 GB) cards, one per run, and on a
-shared A100 80GB for the December 6-7 sparse-attention and inference experiments, with PyTorch 2.9.1
-(CUDA 12.8), Transformers 4.57 and PEFT 0.18-0.21. The proposal planned the before/after comparisons
-on a Google Cloud L4 (24 GB); that repeat is open (issue #7). Serving uses
-[SGLang](https://github.com/sgl-project/sglang) 0.5.23 in its own environment, because it accepts
-input embeddings and loads quantized formats.
+| GPU | Runs |
+|---|---|
+| NVIDIA H200 (141 GB) | memory sweeps, gradient checks, profiling, Part 1 training (Nov 8 – Dec 9) |
+| NVIDIA A100 80GB | channel-mask timing and inference (Dec 6–7) |
+| NVIDIA RTX 3090 (24 GB) | ladder r0–r6, removing one optimization at a time (Dec 14–15) |
+| NVIDIA RTX A4000 (16 GB) | paired removals, ladder r7–r9 (Dec 15) |
+| Hygon DCU server | one-component runs over up to 13 seeds, channel mask, inference, fix 1 for 8 epochs (Dec 16–17) |
+| NVIDIA A10G (24 GB), Modal | the final r6 model and its inference timing (Dec 17) |
+
+PyTorch 2.9 with CUDA 12.8 on the NVIDIA GPUs and the Hygon PyTorch build of DTK 26.04 on the
+Hygon server; Transformers 4.57, PEFT 0.18–0.21. SGLang 0.5.23 runs in its own environment.
 
 ## Team
 
@@ -445,7 +552,8 @@ input embeddings and loads quantized formats.
 | Jiayin Chen | jc7012 |
 | Xin (Catherine) Yu | xy2765 |
 
-Mentor: Dr. Dhaval Patel, IBM Research.
+Mentor: Dr. Dhaval Patel, IBM Research. Who did what is in the commit history, the
+[pull requests](docs/README.md#13-repository-history) and each member's contribution statement.
 
 ## Acknowledgements
 
@@ -461,14 +569,12 @@ four source files under `third_party/open_flamingo`), [ITFormer and EngineMT-QA]
 1. P. Langer et al. *OpenTSLM: Time-Series Language Models for Reasoning over Multivariate Medical Text- and Time-Series Data.* ICML 2026. [arXiv:2510.02410](https://arxiv.org/abs/2510.02410)
 2. Y. Wang et al. *ITFormer: Bridging Time Series and Natural Language for Multi-Modal QA with Large-Scale Multitask Dataset.* ICML 2025. [arXiv:2506.20093](https://arxiv.org/abs/2506.20093)
 3. D. Patel et al. *AssetOpsBench: Benchmarking AI Agents for Task Automation in Industrial Asset Operations and Maintenance.* [arXiv:2506.03828](https://arxiv.org/abs/2506.03828)
-4. T. Dao. *FlashAttention-2.* ICLR 2024. [arXiv:2307.08691](https://arxiv.org/abs/2307.08691)
-5. P.-L. Hsu et al. *Liger Kernel: Efficient Triton Kernels for LLM Training.* [arXiv:2410.10989](https://arxiv.org/abs/2410.10989)
-6. E. Wijmans et al. *Cut Your Losses in Large-Vocabulary Language Models.* ICLR 2025. [arXiv:2411.09009](https://arxiv.org/abs/2411.09009)
-7. Y.-A. Lee et al. *Learning Rate Matters: Vanilla LoRA May Suffice for LLM Fine-tuning.* [arXiv:2602.04998](https://arxiv.org/abs/2602.04998)
-8. J. Yu et al. *MQuant: Full Static Quantization of Multimodal LLMs.* ACM MM 2025. [arXiv:2502.00425](https://arxiv.org/abs/2502.00425)
-9. S. Li et al. *MBQ: Modality-Balanced Quantization for Large Vision-Language Models.* CVPR 2025. [arXiv:2412.19509](https://arxiv.org/abs/2412.19509)
-10. L. Zheng et al. *SGLang: Efficient Execution of Structured Language Model Programs.* NeurIPS 2024. [arXiv:2312.07104](https://arxiv.org/abs/2312.07104)
-11. D. L. Donoho. *De-noising by soft-thresholding.* IEEE Trans. Information Theory 41(3), 1995. [doi:10.1109/18.382009](https://doi.org/10.1109/18.382009)
-12. S. Bekman et al. *Arctic Long Sequence Training: Scalable and Efficient Training for Multi-Million Token Sequences.* [arXiv:2506.13996](https://arxiv.org/abs/2506.13996)
-13. C. Luo et al. *Mini-Sequence Transformer: Optimizing Intermediate Memory for Long Sequences Training.* NeurIPS 2024. [arXiv:2407.15892](https://arxiv.org/abs/2407.15892)
-14. PyTorch team. *FlexAttention: The Flexibility of PyTorch with the Performance of FlashAttention.* PyTorch blog, 2024. [pytorch.org/blog/flexattention](https://pytorch.org/blog/flexattention/)
+4. E. J. Hu et al. *LoRA: Low-Rank Adaptation of Large Language Models.* ICLR 2022. [arXiv:2106.09685](https://arxiv.org/abs/2106.09685)
+5. T. Dao. *FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning.* ICLR 2024. [arXiv:2307.08691](https://arxiv.org/abs/2307.08691)
+6. T. Chen et al. *Training Deep Nets with Sublinear Memory Cost.* [arXiv:1604.06174](https://arxiv.org/abs/1604.06174)
+7. E. Wijmans et al. *Cut Your Losses in Large-Vocabulary Language Models.* ICLR 2025. [arXiv:2411.09009](https://arxiv.org/abs/2411.09009)
+8. P.-L. Hsu et al. *Liger Kernel: Efficient Triton Kernels for LLM Training.* [arXiv:2410.10989](https://arxiv.org/abs/2410.10989)
+9. S. Bekman et al. *Arctic Long Sequence Training: Scalable and Efficient Training for Multi-Million Token Sequences.* [arXiv:2506.13996](https://arxiv.org/abs/2506.13996)
+10. C. Luo et al. *Mini-Sequence Transformer: Optimizing Intermediate Memory for Long Sequences Training.* NeurIPS 2024. [arXiv:2407.15892](https://arxiv.org/abs/2407.15892)
+11. PyTorch team. *FlexAttention: The Flexibility of PyTorch with the Performance of FlashAttention.* PyTorch blog, 2024. [pytorch.org/blog/flexattention](https://pytorch.org/blog/flexattention/)
+12. L. Zheng et al. *SGLang: Efficient Execution of Structured Language Model Programs.* NeurIPS 2024. [arXiv:2312.07104](https://arxiv.org/abs/2312.07104)

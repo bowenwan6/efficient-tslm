@@ -1,5 +1,11 @@
 # Cookbook: train our fixed TSLM on a 24 GB GPU, one optimization at a time
 
+> **Status, December 18.** This guide was written before the runs and is kept as written. It has
+> since been followed on RTX 3090, RTX A4000, Hygon and A10G GPUs: r0 runs out of memory at batch 8
+> on an RTX 3090 and r1–r6 fit. r6, trained for 15 epochs on one A10G, scores 98.25% on the official
+> test with its epoch-14 checkpoint. The results are summarized in the [main README](../../README.md#part-2-fine-tune-on-a-24-gb-gpu)
+> and recorded in [`results/`](../../results/README.md) (December 14–17).
+
 This guide is for someone who has this repository and an RTX 3090 (24 GB) or a similar card, and
 has never run the model. It takes you from an empty machine to a fully trained and evaluated
 model. Every command is written out. Run the steps in order.
