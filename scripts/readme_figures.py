@@ -15,6 +15,9 @@ Writes
     <results>/figures/memory_window_{light,dark}.png     peak memory on one engine window, one change at a time
     <sparse-results>/figures/sparse_speedup_{light,dark}.png   channel mask against dense attention, H200 and A100
     <long-results>/figures/fix1_bypass_{light,dark}.png  released encoder against the level bypass, 8 epochs, seeds 0 and 1
+    <ladder-results>/figures/ladder_3090_{light,dark}.png  peak memory at batch 8 on an RTX 3090, one optimization at a time
+    <intervals-results>/figures/harm_intervals_{light,dark}.png  one-epoch accuracy change against r0, with 95% intervals
+    <final-results>/figures/r6_final_{light,dark}.png    the converged r6 model: accuracy by epoch and with the series hidden
 
     python scripts/readme_figures.py --only memory_window,sparse_speedup,fix1_bypass
 
@@ -516,6 +519,249 @@ def _signed_diff(value: float) -> str:
     return ("+" if value >= 0 else "\u2212") + _half_up(abs(value), 2)
 
 
+# --------------------------------------------------------------------------- 24 GB GPUs and the final model
+
+RTX3090_GIB = 23.6  # total memory PyTorch reports for the RTX 3090 in the ladder's run records
+LADDER_3090 = (  # rung in ladder.csv, label
+    (0, "r0 · no optimization"),
+    (1, "r1 · + SDPA attention"),
+    (2, "r2 · + answer-only logits"),
+    (3, "r3 · + gradient checkpointing"),
+    (4, "r4 · + bf16 LoRA compute"),
+    (5, "r5 · + encoder checkpointing"),
+    (6, "r6 · + tiled MLP"),
+)
+
+
+def fig_ladder_3090(ladder: Path, theme: Theme, out: Path) -> None:
+    """Peak memory at the target batch on one RTX 3090, adding one optimization per row."""
+    table = pd.read_csv(ladder / "ladder.csv").set_index("rung")
+    n, row_h, top, bottom = len(LADDER_3090), 0.36, 1.2, 0.55
+    fig = _figure(top + bottom + row_h * n, theme)
+    ax = _axes(fig, theme, left=2.45, bottom=bottom, width=5.45, top=top)
+    xmax = 25.0
+    ax.set_xlim(0, xmax)
+    ax.set_ylim(n - 0.5, -0.5)
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xticks(np.arange(0, xmax + 1, 5))
+    ax.grid(axis="x", color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.set_yticks(range(n), [label for _, label in LADDER_3090])
+    ax.tick_params(axis="y", labelsize=9.5, labelcolor=theme.ink, pad=10)
+    ax.set_xlabel("peak reserved GPU memory (GiB)", color=theme.ink2, fontsize=8.5, labelpad=7)
+    over = blended_transform_factory(ax.transData, ax.transAxes)
+    ax.axvline(RTX3090_GIB, color=theme.ink2, lw=PX, zorder=2.5)
+    ax.text(RTX3090_GIB, 1.02, "RTX 3090, 24 GB", transform=over, ha="right", va="bottom", fontsize=8.5,
+            color=theme.ink2)
+    side = blended_transform_factory(ax.transAxes, ax.transData)
+    ax.text(1.035, 1.02, "samples / s", transform=ax.transAxes, ha="left", va="bottom", fontsize=8.5,
+            color=theme.ink2)
+    for i, (rung, _) in enumerate(LADDER_3090):
+        row = table.loc[rung]
+        if row["target_status"] != "pass":
+            _bar(ax, i, RTX3090_GIB, theme.track, zorder=2)
+            ax.text(RTX3090_GIB / 2, i, "out of memory", ha="center", va="center", fontsize=8.5, color=theme.ink2,
+                    zorder=4)
+            ax.text(1.035, i, "–", transform=side, ha="left", va="center", fontsize=9, color=theme.ink2)
+            continue
+        gib, last = float(row["target_peak_reserved_gib"]), i == n - 1
+        _bar(ax, i, gib, theme.accent)
+        label, weight = (f"{gib:.2f} GiB", "bold") if last else (f"{gib:.2f}", "normal")
+        if gib > 0.3 * xmax:  # long bar: the value fits inside
+            ax.text(gib - 0.45, i, label, ha="right", va="center", fontsize=9, color="#ffffff", fontweight=weight,
+                    zorder=4)
+        else:
+            ax.text(gib + 0.35, i, label, ha="left", va="center", fontsize=9, color=theme.ink, fontweight=weight,
+                    zorder=4, bbox=_mask(theme))
+        ax.text(1.035, i, f"{float(row['target_samples_per_s']):.2f}", transform=side, ha="left", va="center",
+                fontsize=9, color=theme.ink2)
+    _title(fig, theme, "Batch 8 on a 24 GB RTX 3090: from out of memory to 3.4 GiB",
+           "The repaired model on ~570-token computed questions, microbatch 8, 20 steps, one RTX 3090, seed 0.\n"
+           "Each row adds one optimization to the row above (the cumulative ladder).")
+    _save(fig, out)
+
+
+HARM_SEEDS = (  # added_to_r0 in seeds.csv, label
+    ("sdpa", "SDPA attention"),
+    ("answer_only", "Answer-only logits"),
+    ("grad_checkpoint", "Gradient checkpointing"),
+    ("bf16_lora", "bf16 LoRA compute"),
+    ("encoder_checkpoint", "Encoder checkpointing"),
+    ("tiling", "Tiled MLP"),
+)
+HARM_ONE_SEED = (  # pair in questions.csv, label
+    ("r6 against r0 (RTX 3090)", "All six together (r6)"),
+    ("r0 + channel mask against r0 (Hygon)", "Channel mask"),
+)
+MARGIN = 3.0  # points of Own accuracy: the loss margin of configs/eval/computed_rules.yaml
+
+
+def _signed_half_up(value: float, places: int = 1) -> str:
+    """A signed value rounded half up, as in the report's tables (-1.65 -> -1.7)."""
+    return ("+" if value >= 0 else "\u2212") + _half_up(abs(value), places)
+
+
+def fig_harm_intervals(intervals: Path, theme: Theme, out: Path) -> None:
+    """Change in one-epoch accuracy against r0, with 95% intervals, against the 3-point margin."""
+    seeds = pd.read_csv(intervals / "seeds.csv").set_index("added_to_r0")
+    questions = pd.read_csv(intervals / "questions.csv")
+    questions = questions[questions["questions"] == "all"].set_index("pair")
+    rows = []  # label, change, low, high, note
+    for key, label in HARM_SEEDS:
+        r = seeds.loc[key]
+        note = f"{int(r['seeds'])} seeds"
+        if r["low"] == r["high"] == r["change"] == 0:
+            note = "same answers, " + note
+        rows.append((label, float(r["change"]), float(r["low"]), float(r["high"]), note))
+    rows.append(None)  # gap between the two groups
+    for key, label in HARM_ONE_SEED:
+        r = questions.loc[key]  # loss: positive means worse, so the change is its negative
+        rows.append((label, -float(r["loss"]), -float(r["high"]), -float(r["low"]), "1 seed"))
+    n, row_h, top, bottom = len(rows), 0.34, 1.25, 0.85
+    fig = _figure(top + bottom + row_h * n, theme)
+    fw, fh = fig.get_size_inches()
+    ax = _axes(fig, theme, left=2.25, bottom=bottom, width=3.95, top=top)
+    ax.set_xlim(-10, 6)
+    ax.set_ylim(n - 0.5, -0.5)
+    ax.spines["left"].set_visible(False)
+    ax.set_xticks([-9, -6, -3, 0, 3, 6], ["−9", "−6", "−3", "0", "+3", "+6"])
+    ax.grid(axis="x", color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.axvline(0, color=theme.ink2, lw=PX, zorder=1.5)
+    ax.axvline(-MARGIN, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=1.5)
+    over = blended_transform_factory(ax.transData, ax.transAxes)
+    ax.text(-MARGIN, 1.01, "margin", transform=over, ha="center", va="bottom", fontsize=8.2, color=theme.ink2)
+    ax.set_yticks([i for i, r in enumerate(rows) if r], [r[0] for r in rows if r])
+    ax.tick_params(axis="y", labelsize=9.3, labelcolor=theme.ink, pad=10)
+    ax.set_xlabel("change in accuracy (points)", color=theme.ink2, fontsize=8.5, labelpad=6)
+    side = blended_transform_factory(ax.transAxes, ax.transData)
+    for i, row in enumerate(rows):
+        if row is None:
+            continue
+        _, change, lo, hi, note = row
+        passed = lo >= -MARGIN
+        color = theme.accent if passed else theme.neutral
+        if lo != hi:
+            ax.plot([lo, hi], [i, i], color=color, lw=2 * PX, solid_capstyle="round", zorder=3)
+        ax.plot([change], [i], ls="none", marker="o", ms=10 * PX, mfc=color if passed else theme.surface, mec=color,
+                mew=2 * PX, zorder=4)
+        if lo != hi:
+            text = f"{_signed_half_up(change)}  [{_signed_half_up(lo)}, {_signed_half_up(hi)}]   {note}"
+        else:
+            text = f"0   {note}"
+        ax.text(1.04, i, text, transform=side, ha="left", va="center", fontsize=8.3,
+                color=theme.ink if passed else theme.ink2)
+    for y_row, heading in ((0, "Added alone to r0 · Hygon · paired over seeds"),
+                           (len(HARM_SEEDS) + 1, "Seed 0 · paired over 2,084 questions")):
+        y = ax.transData.transform((0, y_row - 0.62))[1] / fig.dpi
+        fig.text(0.25 / fw, y / fh, heading, ha="left", va="bottom", fontsize=8.6, fontweight="bold", color=theme.ink2)
+    _title(fig, theme, "Do the optimizations cost accuracy? One epoch, against r0",
+           "Change in Own accuracy on the 2,084-question validation bank, with 95% intervals. Filled: the whole "
+           "interval lies above\n−3 points, the margin fixed before the runs. Hollow: the interval crosses it, so "
+           "the comparison cannot tell.")
+    fig.text(0.25 / fw, 0.12 / fh,
+             "Intervals over seeds (paired t) were chosen after the results were known; over questions, paired "
+             "bootstrap (10,000 samples).\nNumbers: results/2026-12-17_accuracy_intervals.",
+             ha="left", va="bottom", fontsize=8, color=theme.ink2, linespacing=1.4)
+    _save(fig, out)
+
+
+R6_LINES = (("Own", "accent"), ("Swap", "neutral"), ("Far", "accent2"))  # column, theme color
+R6_MASKS = (  # key in A2 of the attention record, label
+    ("unmasked", "nothing hidden"),
+    ("target_masked", "asked channel's series hidden"),
+    ("series_masked", "all series tokens hidden"),
+)
+
+
+def fig_r6_final(final: Path, theme: Theme, out: Path) -> None:
+    """The converged r6 model: validation accuracy by epoch, and accuracy with parts of the input hidden."""
+    epochs = pd.read_csv(final / "release-evidence" / "validation-by-epoch.csv")
+    a2 = json.loads((final / "attention" / "epoch-14-attention.json").read_text())["A2"]
+    chosen = int(epochs.loc[epochs["validation_loss"].idxmin(), "epoch"])
+    fig = _figure(4.4, theme)
+    fw, fh = fig.get_size_inches()
+    top, bottom = 1.55, 0.95
+
+    # left: accuracy after each epoch
+    ax = _axes(fig, theme, left=0.62, bottom=bottom, width=3.3, top=top)
+    last = int(epochs["epoch"].max())
+    ax.set_xlim(0.5, last + 0.5)
+    ax.set_ylim(0, 100)
+    ax.set_xticks([1, 5, 10, last])
+    ax.set_yticks([0, 25, 50, 75, 100], ["0", "25%", "50%", "75%", "100%"])
+    ax.grid(axis="y", color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.set_xlabel("epoch", color=theme.ink2, fontsize=8.5, labelpad=5)
+    ax.axvline(chosen, color=theme.ink2, lw=PX, ls=(0, (1.5, 2.5)), zorder=1.5)
+    ax.text(chosen - 0.25, 6, f"epoch {chosen}:\nlowest\nvalidation loss", ha="right", va="bottom", fontsize=7.8,
+            color=theme.ink2, linespacing=1.25, bbox=_mask(theme))
+    for column, color_name in R6_LINES:
+        color = getattr(theme, color_name)
+        y = 100 * epochs[column].to_numpy()
+        ax.plot(epochs["epoch"], y, color=color, lw=2 * PX, solid_capstyle="round", zorder=3, marker="o",
+                ms=6 * PX, mfc=color, mec=theme.surface, mew=1 * PX)
+    first = 100 * float(epochs.loc[epochs["epoch"] == 1, "Own"].iloc[0])
+    ax.annotate(f"one epoch:\n{first:.1f}%", (1, first), xytext=(7, -2), textcoords="offset points",
+                ha="left", va="top", fontsize=7.8, color=theme.ink2, linespacing=1.25)
+    handles = [Line2D([], [], color=getattr(theme, color_name), lw=2 * PX, marker="o", ms=6 * PX,
+                      mfc=getattr(theme, color_name), mec=getattr(theme, color_name), label=column)
+               for column, color_name in R6_LINES]
+    ax.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.8, 0.27), frameon=False, fontsize=8.3,
+              labelcolor=theme.ink, handlelength=1.6, borderaxespad=0.2)
+    fig.text(0.62 / fw, 1 - 1.28 / fh, "Accuracy after each epoch", ha="left", va="bottom", fontsize=9.5,
+             fontweight="bold", color=theme.ink)
+    fig.text(0.62 / fw, 1 - 1.3 / fh, "2,084 validation questions, held-out engines", ha="left", va="top",
+             fontsize=8.3, color=theme.ink2)
+
+    # right: accuracy with parts of the input hidden from the language model
+    left = 5.0
+    ax = _axes(fig, theme, left=left + 1.95, bottom=bottom, width=1.6, top=top)
+    n = len(R6_MASKS)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(n - 0.5, -0.5)
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xticks([0, 50, 100], ["0", "50%", "100%"])
+    ax.grid(axis="x", color=theme.grid, lw=PX)
+    ax.set_axisbelow(True)
+    ax.set_yticks(range(n), [label for _, label in R6_MASKS])
+    ax.tick_params(axis="y", labelsize=8.6, labelcolor=theme.ink, pad=8)
+    chance = 100 * float(a2["chance"])
+    ax.axvline(chance, color=theme.ink2, lw=PX, ls=(0, (4, 3)), zorder=2.5)
+    over = blended_transform_factory(ax.transData, ax.transAxes)
+    ax.text(chance, 1.02, f"chance {chance:.1f}%", transform=over, ha="center", va="bottom", fontsize=7.8,
+            color=theme.ink2)
+    for i, (key, _) in enumerate(R6_MASKS):
+        value = 100 * float(a2[key])
+        _bar(ax, i, value, theme.accent if i == 0 else theme.accent2, thick_px=14)
+        if value > 70:  # long bar: the value fits inside
+            ax.text(value - 3, i, f"{value:.1f}%", ha="right", va="center", fontsize=8.5, color="#ffffff",
+                    zorder=4)
+        else:
+            ax.text(value + 2.5, i, f"{value:.1f}%", ha="left", va="center", fontsize=8.5, color=theme.ink,
+                    zorder=4, bbox=_mask(theme))
+    fig.text(left / fw, 1 - 1.28 / fh, "Hiding the series from the language model", ha="left", va="bottom",
+             fontsize=9.5, fontweight="bold", color=theme.ink)
+    fig.text(left / fw, 1 - 1.3 / fh, f"epoch {chosen}, 256 validation questions", ha="left", va="top",
+             fontsize=8.3, color=theme.ink2)
+
+    _title(fig, theme, "The final model: all six optimizations, 15 epochs on one A10G",
+           "r6 with the level bypass, batch 8, seed 0, 15 epochs on 21,515 training questions. Own: accuracy; "
+           "Far and Swap: share of answers\nthat follow a far shift of the asked channel or a swapped series, "
+           "where the correct answer changes.")
+    text_control = 100 * float(a2["text_control"])
+    count_control = 100 * float(a2["equal_count_text_control"])
+    test = pd.read_csv(final / "release-evidence" / "formal-summary.csv")
+    test = test[(test["variant"] == "sdpa") & (test["batch"] == 1)].iloc[0]
+    fig.text(0.25 / fw, 0.12 / fh,
+             f"Text controls: hiding as many text tokens as the asked channel has series tokens gives {count_control:.1f}%, "
+             f"half of the other text tokens {text_control:.1f}%.\nOn the official test (3,362 questions) epoch {chosen} "
+             f"scores {100 * test['Own']:.2f}% Own, {100 * test['Far']:.2f}% Far and {100 * test['Swap']:.2f}% Swap. "
+             "Numbers: results/2026-12-17_modal_r6_acceptance/final-epoch-14.",
+             ha="left", va="bottom", fontsize=8, color=theme.ink2, linespacing=1.4)
+    _save(fig, out)
+
+
 # --------------------------------------------------------------------------- accuracy
 
 STAGES = ((1, "Understanding", "ROUGE-L"), (2, "Perception", "accuracy"),
@@ -818,6 +1064,9 @@ def main() -> None:
     ap.add_argument("--sparse-results", default="results/2026-12-09_h200_sparse")
     ap.add_argument("--a100-sparse-results", default="results/2026-12-07_a100/performance")
     ap.add_argument("--long-results", default="results/2026-12-09_long_runs")
+    ap.add_argument("--ladder-results", default="results/2026-12-15_cookbook_ladder")
+    ap.add_argument("--intervals-results", default="results/2026-12-17_accuracy_intervals")
+    ap.add_argument("--final-results", default="results/2026-12-17_modal_r6_acceptance/final-epoch-14")
     ap.add_argument("--only", default="", help="comma-separated figure names (default: all)")
     args = ap.parse_args()
     results = ROOT / args.results
@@ -833,6 +1082,7 @@ def main() -> None:
                 mean, lo, hi = effects[ci, stage]
                 print(f"{title:20s} {name:13s} {mean:+5.1f} [{lo:+5.1f}, {hi:+5.1f}]")
     sparse, long_runs = ROOT / args.sparse_results, ROOT / args.long_results
+    ladder, intervals, final = ROOT / args.ladder_results, ROOT / args.intervals_results, ROOT / args.final_results
 
     for theme in (LIGHT, DARK):
         if want("memory_10cycle"):
@@ -861,6 +1111,12 @@ def main() -> None:
                                sparse / "figures" / f"sparse_speedup_{theme.name}.png")
         if want("fix1_bypass") and long_runs.is_dir():
             fig_fix1_bypass(long_runs, theme, long_runs / "figures" / f"fix1_bypass_{theme.name}.png")
+        if want("ladder_3090") and (ladder / "ladder.csv").is_file():
+            fig_ladder_3090(ladder, theme, ladder / "figures" / f"ladder_3090_{theme.name}.png")
+        if want("harm_intervals") and (intervals / "seeds.csv").is_file():
+            fig_harm_intervals(intervals, theme, intervals / "figures" / f"harm_intervals_{theme.name}.png")
+        if want("r6_final") and (final / "release-evidence").is_dir():
+            fig_r6_final(final, theme, final / "figures" / f"r6_final_{theme.name}.png")
 
 
 if __name__ == "__main__":
