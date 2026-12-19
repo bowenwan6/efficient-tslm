@@ -555,8 +555,24 @@ Hygon server; Transformers 4.57, PEFT 0.18–0.21. SGLang 0.5.23 runs in its own
 | Jiayin Chen | jc7012 |
 | Xin (Catherine) Yu | xy2765 |
 
-Mentor: Dr. Dhaval Patel, IBM Research. Who did what is in the commit history, the
-[pull requests](docs/README.md#13-repository-history) and each member's contribution statement.
+Mentor: Dr. Dhaval Patel, IBM Research.
+
+### Contribution statements
+
+Each member answers technical questions on their own part. This is the same division of work as
+the "Who did what" slide of the [final presentation](deliverables/); the commit history and the
+[pull requests](docs/README.md#13-repository-history) hold the details.
+
+| Member (GitHub account) | Contribution | Files or artifacts |
+|---|---|---|
+| Bowen Wang (`bowenwan6`) | Codebase and model; the memory optimizations and the H200 profiling; the model repair (level bypass); W&B dashboard | [`src/efficient_tslm/`](src/efficient_tslm) |
+| Haoran Yang (`GEOFFREY0827`) | Channel block-sparse attention and the A100 inference runs; the leave-one-out ablation on the RTX 3090; the seed study of the tiled MLP | [`scripts/sparse_runs/`](scripts/sparse_runs), results: [A100](results/2026-12-07_a100), [RTX 3090](results/2026-12-14_rtx3090) |
+| Yuetong Lin (`ml7523`) | Data loaders, the clean split and the computed questions; the cumulative ladder on the RTX 3090 and the RTX A4000; the A10 convergence run; W&B dashboard | results: [cookbook ladder](results/2026-12-15_cookbook_ladder), [Modal A10](results/2026-12-17_modal_r6_acceptance) |
+| Jiayin Chen (`Dalanyooo`) | Evaluation and confidence intervals; the results summary; the final report and the slides; W&B dashboard | [`accuracy_intervals.py`](scripts/analysis/accuracy_intervals.py), the report, the [slides](deliverables/) |
+| Xin Yu (`yuxin0923`) | The single-component ablations on the Hygon accelerators; checkpoint selection and inference timing of the A10 convergence run; W&B dashboard | results: Hygon ([six-hour](results/2026-12-16_hygon_six_hour), [follow-up](results/2026-12-17_hygon_followup)), [Modal A10](results/2026-12-17_modal_r6_acceptance) |
+
+How we worked: pull requests on GitHub, pass/fail rules committed before each run, and every run
+archived with its configuration under [`results/`](results).
 
 ## AI Use Disclosure
 
