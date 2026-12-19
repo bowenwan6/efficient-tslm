@@ -524,7 +524,7 @@ efficient-tslm/
 │   └── cookbook/          # the 24 GB GPU guide and the forward ablation
 ├── assets/                # README diagrams and badges
 ├── data/splits/           # the clean split (signals are downloaded, not committed)
-├── deliverables/          # final presentation slides
+├── deliverables/          # final report (PDF) and presentation slides
 ├── tests/                 # CPU unit tests with a tiny random Llama (GPU-only tests skip on a CPU)
 ├── third_party/           # OpenTSLM (SoftPrompt, Flamingo) and OpenFlamingo sources, unchanged, MIT
 ├── requirements.txt       # the dependencies of pyproject.toml, plus optional extras and pytest
@@ -568,7 +568,7 @@ the "Who did what" slide of the [final presentation](deliverables/); the commit 
 | Bowen Wang (`bowenwan6`) | Codebase and model; the memory optimizations and the H200 profiling; the model repair (level bypass); W&B dashboard | [`src/efficient_tslm/`](src/efficient_tslm) |
 | Haoran Yang (`GEOFFREY0827`) | Channel block-sparse attention and the A100 inference runs; the leave-one-out ablation on the RTX 3090; the seed study of the tiled MLP | [`scripts/sparse_runs/`](scripts/sparse_runs), results: [A100](results/2026-12-07_a100), [RTX 3090](results/2026-12-14_rtx3090) |
 | Yuetong Lin (`ml7523`) | Data loaders, the clean split and the computed questions; the cumulative ladder on the RTX 3090 and the RTX A4000; the A10 convergence run; W&B dashboard | results: [cookbook ladder](results/2026-12-15_cookbook_ladder), [Modal A10](results/2026-12-17_modal_r6_acceptance) |
-| Jiayin Chen (`Dalanyooo`) | Evaluation and confidence intervals; the results summary; the final report and the slides; W&B dashboard | [`accuracy_intervals.py`](scripts/analysis/accuracy_intervals.py), the report, the [slides](deliverables/) |
+| Jiayin Chen (`Dalanyooo`) | Evaluation and confidence intervals; the results summary; the final report and the slides; W&B dashboard | [`accuracy_intervals.py`](scripts/analysis/accuracy_intervals.py), the [report](deliverables/Team11_HPML_Final_Report.pdf), the [slides](deliverables/Team11_HPML_Final_Presentation.pptx) |
 | Xin Yu (`yuxin0923`) | The single-component ablations on the Hygon accelerators; checkpoint selection and inference timing of the A10 convergence run; W&B dashboard | results: Hygon ([six-hour](results/2026-12-16_hygon_six_hour), [follow-up](results/2026-12-17_hygon_followup)), [Modal A10](results/2026-12-17_modal_r6_acceptance) |
 
 How we worked: pull requests on GitHub, pass/fail rules committed before each run, and every run
