@@ -17,7 +17,7 @@
 HPML (COMS E6998-006) · Columbia University · Fall 2026 · Team 11<br>
 Mentored project Dhaval_7 · Dr. Dhaval Patel, IBM Research ([AssetOpsBench](https://github.com/IBM/AssetOpsBench))
 
-[Overview](#overview) · [Model](#the-model) · [**Part 1: reading the series**](#part-1-make-the-model-read-the-series) · [**Part 2: a 24 GB GPU**](#part-2-fine-tune-on-a-24-gb-gpu) · [**Part 3: the final model**](#part-3-test-for-harm-and-train-the-final-model) · [Limitations](#limitations) · [Dashboards](#experiment-tracking) · [Reproduce](#reproduce) · [Team](#team)
+[Overview](#overview) · [Model](#the-model) · [**Part 1: reading the series**](#part-1-make-the-model-read-the-series) · [**Part 2: a 24 GB GPU**](#part-2-fine-tune-on-a-24-gb-gpu) · [**Part 3: the final model**](#part-3-test-for-harm-and-train-the-final-model) · [Limitations](#limitations) · [Dashboards](#experiment-tracking) · [Reproduce](#reproduce) · [Team](#team) · [AI use](#ai-use-disclosure)
 
 </div>
 
@@ -557,6 +557,26 @@ Hygon server; Transformers 4.57, PEFT 0.18–0.21. SGLang 0.5.23 runs in its own
 
 Mentor: Dr. Dhaval Patel, IBM Research. Who did what is in the commit history, the
 [pull requests](docs/README.md#13-repository-history) and each member's contribution statement.
+
+## AI Use Disclosure
+
+This is the same statement as Appendix A of the final report.
+
+**Report:** Claude (Anthropic) was used to set up the IEEE template, to arrange and later
+restructure the sections from the team's outline, to draft and revise the text of all sections, to
+draw all figures and to plot them from the numbers in the project repository, to compute confidence
+intervals from the team's records, to find and format references, and to review the draft and check
+its numbers against the repository records. The team ran the experiments and is responsible for the
+content.
+
+**Code and experiments:** Claude (Anthropic) and Codex (OpenAI) were used to write skeleton code, to
+explain code, to search for concepts, and to help with design. The team completed, ran and checked
+the code and the experiments.
+
+**Profiling and analysis:** Claude and Codex were used to explain profiler code and to search for
+concepts.
+
+**Presentation:** Claude and Codex were used for grammar review and design.
 
 ## Acknowledgements
 
